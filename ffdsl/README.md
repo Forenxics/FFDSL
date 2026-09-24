@@ -151,6 +151,55 @@ for s in &info.streams {
 # }
 ```
 
+## Effect presets and compositions (`effects`)
+
+Named, validated effects compiled into a filter graph. You describe the
+inputs (usually from a probe) and the planner returns the graph, the maps
+and the expected output length:
+
+```rust
+use ffdsl::effects::{self, Composition, Effects, Fit, FitMode, StreamInfo, TextOverlay};
+use ffdsl::{Input, Output, Pipeline};
+
+let main = StreamInfo { duration_secs: Some(60.0), width: Some(1344), height: Some(768),
+                        fps: Some(24.0), has_video: true, has_audio: true };
+let fx = Effects {
+    fit: Some(Fit { width: 1920, height: 1080, mode: FitMode::Blur, bar_color: None }),
+    text: vec![TextOverlay { text: "Summer 2026".into(), ..Default::default() }],
+    fade_in: Some(1.0),
+    fade_out: Some(1.0),
+    ..Effects::default()
+};
+let plan = effects::plan(&fx, &Composition::single(main))?;
+let pipeline = Pipeline::new()
+    .input(Input::new("in.mp4"))
+    .output(plan.apply(Output::new("out.mp4").video_codec("libx264")));
+assert_eq!(plan.output_duration, Some(60.0));
+# Ok::<(), ffdsl::effects::EffectsError>(())
+```
+
+Groups:
+- **Fit & frame:** `fit` (bars, blur fill, crop or stretch), `rotate`/flip.
+- **Fades & speed:** `fade_in`, `fade_out`, `speed` (0.25–4, pitch kept),
+  `reverse` (≤ 60 s).
+- **Look & clean-up:** `color` (brightness/contrast/saturation/gamma),
+  `look` (black & white, sepia), `denoise`, `sharpen`, `vignette`, `grain`.
+- **Text & audio:** `text` overlays (escaped, timed, positioned),
+  `audio` volume, loudness (EBU R128), denoise, bass, treble, mute.
+
+`Composition` adds more inputs: clips to `append` (scaled to one frame;
+missing audio becomes silence where possible), an image `overlay` (logo)
+and an `audio_track` to mix or replace. Input order is main, appended clips,
+overlay, audio track. With the default `schema` feature every effect type
+derives serde and JSON Schema, which is what `ffdsl-mcp` exposes.
+
+## Recipes
+
+`ffdsl::recipes` builds complete pipelines for common jobs:
+`thumbnail`, `contact_sheet` (grid of frames), `gif` (palette-optimised,
+looping) and `extract_audio` (codec from the extension; AAC copied into
+`.m4a`). Each validates its parameters and returns a normal `Pipeline`.
+
 ## Escape hatches
 
 For flags the builder doesn't model yet:
@@ -169,8 +218,6 @@ pass without running.
 
 ## Out of scope
 
-- Filter-graph presets (denoise, watermark, …) as library entries: planned
-  for v2.
 - In-process decoding: this wraps the ffmpeg binary rather than linking
   libav.
 - Sandboxing untrusted callers: this crate trusts its caller. See

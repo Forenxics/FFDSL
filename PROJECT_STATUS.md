@@ -1,6 +1,6 @@
 # ffdsl / ffdsl-mcp — Project Status
 
-Last updated: 2026-09-22 (session 2: audit + fixes)
+Last updated: 2026-09-24 (session 3: version 2)
 
 ## Summary
 
@@ -9,10 +9,11 @@ server (`ffdsl-mcp`) that exposes it as tools over stdio for local,
 single-user use (e.g. from Claude Desktop). The project lives at
 `C:\Users\patri\source\ffdsl`.
 
-**Current version: ffdsl 0.2.0, ffdsl-mcp 0.2.0.** All 19 audit findings
-are fixed (see `AUDIT.md`, "Resolution"). Waiting on the user's
-`cargo build`/`test`/`clippy` on Windows to confirm the crates.io-dependent
-glue compiles.
+**Current version: ffdsl 0.3.0, ffdsl-mcp 0.3.0, plugin 0.3.0 (v2).**
+v2 adds effect presets (4 groups), multi-input compositions (append,
+overlay, audio track), live MCP progress, and four recipe tools. All
+dependency-free logic is tested against real ffmpeg in the sandbox; the
+rmcp glue (`server.rs`) needs the user's Windows build to confirm.
 
 Scope decisions (2026-09-22):
 
@@ -23,8 +24,11 @@ Scope decisions (2026-09-22):
 | MCP execution model | Dry-run default (`ffmpeg_build_command`); explicit `ffmpeg_run` executes |
 | Deployment | Local single-user; policy layer because the caller is an LLM (updated after audit H3) |
 | Progress reporting | Final result only over MCP (v1); progress callbacks in the library |
-| Filter presets | Deferred to v2 |
-| Versioning | Independent SemVer per crate |
+| Filter presets | v2: named `effects` (fit & frame, fades & speed, look & clean-up, text & audio) |
+| Multiple inputs | v2: `append`, `overlay`, `audio_track` |
+| Progress over MCP | v2: `notifications/progress` when the client sends a token |
+| Extra tools | v2: thumbnail, contact sheet, GIF, extract audio (dry run unless `execute`) |
+| Versioning | Independent SemVer per crate; Git + conventional commits; tags `<crate>-v<version>`; hand-written CHANGELOGs (decided 2026-09-24) |
 | Process execution | Built-in std runner (replaced `ffmpeg-sidecar` + `ffprobe` crates in 0.2.0) |
 
 ## Task list
@@ -49,7 +53,15 @@ Stages: waiting → started → in progress → testing → completed
 | 14 | Fix H3/M3/M6/M7/L1/L9: policy layer, `isError` results, annotations, probe validation, instructions, README | testing: policy + tools logic verified (16 tests, differential vs ffmpeg parser); rmcp glue unverified until Windows build |
 | 15 | Low-severity cleanups (L2–L8) + integration tests | testing: awaiting Windows build |
 | 16 | User compiles 0.2.0 on Windows; fix any rmcp API mismatches | waiting |
-| 17 | Wire into Claude Desktop and try the tools live | in progress: packaged as a Cowork plugin (`cowork-plugin/`, `ffdsl.plugin`); awaiting install + first live call |
+| 17 | Wire into Claude Desktop and try the tools live | completed: plugin 0.2.2 live; probed `D:\FINAL3FEMBA.mp4`, previewed a 1080p fit |
+| 18 | v2 scoping (features, preset groups, versioning) | completed |
+| 19 | ffdsl 0.3: `effects` planner (4 preset groups + compositions) | testing: 9 unit + 12 real-ffmpeg tests pass, outputs checked visually; awaiting Windows build |
+| 20 | ffdsl 0.3: `recipes` (thumbnail, contact sheet, GIF, audio) | testing: 3 unit + 4 real tests pass; awaiting Windows build |
+| 21 | ffdsl-mcp 0.3: tools.rs two-step validate → probe → build; recipe requests | testing: 5 end-to-end tests pass (full composition runs in ffmpeg); awaiting Windows build |
+| 22 | ffdsl-mcp 0.3: server.rs recipe tools + live progress | testing: API checked against rmcp-v3.4.0 source and its progress test; compiles only on Windows |
+| 23 | Docs: READMEs, CHANGELOGs 0.3.0, plugin skill | completed |
+| 24 | Git repo, conventional commits, tags `ffdsl-v0.3.0` / `ffdsl-mcp-v0.3.0` | in progress |
+| 25 | User: `cargo test`/`clippy`, `cargo install --path ffdsl-mcp`, install plugin 0.3.0, try an effect live | waiting |
 
 ## Notes / known risks
 
@@ -87,10 +99,8 @@ Stages: waiting → started → in progress → testing → completed
 
 ## Open for later
 
-- Wire into Claude Desktop and exercise the tools live (task 17).
-- Versioning/release framework beyond independent per-crate SemVer (e.g.
-  conventional commits, `cargo-release`): not decided yet; ask before the
-  first tagged release.
-- Deferred to v2: filter-graph presets, progress streaming over MCP, and
-  multi-input requests in the MCP tool surface (the library already
-  supports multiple inputs).
+- Confirm the 0.3.0 Windows build (task 25); fix any rmcp mismatches.
+- The FINAL3FEMBA 1080p resize was previewed only; run it when asked.
+- Ideas not in scope yet (ask first): subtitles burn-in (needs a
+  file-reading filter, so a policy change), crossfade transitions between
+  appended clips, LUT colour grading, publishing the crates.

@@ -4,6 +4,32 @@ All notable changes to `ffdsl-mcp` are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/); versioning follows
 [SemVer](https://semver.org/), independent of `ffdsl`'s version.
 
+## [0.3.0] - 2026-09-24
+
+### Added
+- `ffmpeg_build_command` / `ffmpeg_run` accept `effects` (all four preset
+  groups), `append` (up to 20 clips), `overlay` (image) and `audio_track`.
+  The server probes every input first so the planner knows sizes and
+  durations; the preview reports `output_duration_secs` and the planner's
+  notes in `warnings`.
+- Live progress: with a client `progressToken`, runs send
+  `notifications/progress` (seconds written / expected total, speed) at
+  most once a second.
+- Recipe tools `ffmpeg_thumbnail`, `ffmpeg_contact_sheet`, `ffmpeg_gif`,
+  `ffmpeg_extract_audio`. They are dry runs unless `execute: true`.
+- Every extra input goes through the same policy checks as `input`
+  (absolute, allowed folder, media extension, not the output); overlays
+  must be images; local inputs get `-protocol_whitelist file`.
+
+### Changed
+- `ffmpeg_build_command` result gained `output_duration_secs`.
+- `pixel_format` defaults to `yuv420p` when video is filtered.
+- `filter_complex` can't be combined with effects or extra inputs; `map`
+  now requires `filter_complex`; `resolution` can't be combined with
+  effects (use `effects.fit`); `copy` codecs are refused for filtered
+  streams.
+- Depends on `ffdsl` 0.3; tokio gains the `sync` feature.
+
 ## [0.2.0] - 2026-09-22
 
 Fixes every finding in `../AUDIT.md` that concerns the server. Breaking

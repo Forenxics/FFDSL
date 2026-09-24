@@ -4,6 +4,31 @@ All notable changes to `ffdsl` are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versioning follows
 [SemVer](https://semver.org/), independent of `ffdsl-mcp`'s version.
 
+## [0.3.0] - 2026-09-24
+
+### Added
+- `effects` module: named, validated effect presets compiled into a filter
+  graph by `effects::plan(&Effects, &Composition) -> Plan`.
+  - Fit & frame: `fit` (bars, blur fill, crop, stretch), `rotate`/flip.
+  - Fades & speed: `fade_in`, `fade_out`, `speed` (0.25–4, `atempo` keeps
+    pitch), `reverse` (sources ≤ 60 s).
+  - Look & clean-up: `color`, `look` (black & white, sepia), `denoise`,
+    `sharpen`, `vignette`, `grain`.
+  - Text & audio: timed/positioned `text` overlays (`drawtext` with
+    `expansion=none`), audio volume, loudness (`loudnorm`), denoise, bass,
+    treble, mute.
+  - Multi-input `Composition`: appended clips (`concat`, each scaled to
+    one frame), an image overlay, and an audio track (mix or replace).
+  - `Plan` carries the graph, maps, expected output duration and notes;
+    `Plan::apply(Output)` attaches it.
+- `recipes` module: `thumbnail`, `contact_sheet`, `gif` (palettegen +
+  paletteuse) and `extract_audio`.
+- `MediaInfo::stream_info()` (probe → planner input) and
+  `MediaInfo::audio_codec()`.
+- `schema` feature (default on): serde + JSON Schema derives on the effect
+  types.
+- Real-ffmpeg tests for every effect group and recipe.
+
 ## [0.2.0] - 2026-09-22
 
 Fixes every finding in `../AUDIT.md` that concerns this crate. Breaking
