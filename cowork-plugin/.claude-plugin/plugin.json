@@ -1,7 +1,18 @@
 {
   "name": "ffdsl",
-  "version": "0.2.0",
-  "description": "Inspect, convert, trim, resize and re-encode audio/video files with ffmpeg, through the local ffdsl-mcp server.",
-  "author": { "name": "Patrick Scanlan (Astricus)" },
-  "keywords": ["ffmpeg", "video", "audio", "transcode", "media"]
+  "version": "0.3.0",
+  "description": "Inspect, convert, trim, resize, add effects to, join and re-encode audio/video with ffmpeg, plus thumbnails, contact sheets, GIFs and audio extraction, through the local ffdsl-mcp server.",
+  "author": {
+    "name": "Patrick Scanlan (Astricus)"
+  },
+  "keywords": [
+    "ffmpeg",
+    "video",
+    "audio",
+    "transcode",
+    "media",
+    "effects",
+    "gif",
+    "thumbnail"
+  ]
 }

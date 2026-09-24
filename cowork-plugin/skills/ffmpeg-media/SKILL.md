@@ -1,6 +1,6 @@
 ---
 name: ffmpeg-media
-description: This skill should be used when the user asks to convert, transcode, compress, trim, cut, clip, resize, re-encode, extract audio from, or inspect a video or audio file, or asks "what codec/resolution/length is this video". Uses the ffdsl MCP tools (ffmpeg_probe, ffmpeg_build_command, ffmpeg_run).
+description: This skill should be used when the user asks to convert, transcode, compress, trim, cut, clip, resize, re-encode, extract audio from, or inspect a video or audio file; add effects (fit to 1080p/vertical/square, fades, speed, slow motion, reverse, colour, black and white, sepia, denoise, sharpen, vignette, grain, titles/captions, loudness, bass/treble); join clips, add a logo/watermark or background music; or make a thumbnail, contact sheet or GIF. Also for "what codec/resolution/length is this video". Uses the ffdsl MCP tools.
 ---
 
 # Working with media through ffdsl
@@ -15,7 +15,7 @@ Use the `ffdsl` MCP tools for all audio/video work. Never write ffmpeg shell com
 
 ## Rules the server enforces
 
-- Paths must be **absolute** and inside the allowed folders (by default the user's Videos and Downloads folders). If a path is refused, tell the user which folder rule applies. Do not retry with variations.
+- Paths must be **absolute** and inside the allowed folders (the user's Videos and Downloads folders, and the D: drive). If a path is refused, tell the user which folder rule applies. Do not retry with variations.
 - Inputs and outputs need a media file extension (.mp4, .mkv, .mov, .mp3, .wav, .png, …).
 - An existing output is never replaced unless `overwrite: true`. Ask the user before setting it.
 - If a tool returns an error, read the message: it states what to change. Fix that one thing and retry.
@@ -31,4 +31,49 @@ Use the `ffdsl` MCP tools for all audio/video work. Never write ffmpeg shell com
 | Resize | `resolution: "1280x720"` (keep the source aspect ratio from the probe) |
 | Extract audio | output `.m4a` with `audio_codec: "copy"` when the source is AAC, otherwise `.mp3` with `audio_codec: "libmp3lame"` |
 
-`filter_complex` is disabled unless the user enabled it on the server. Don't propose it by default.
+## Effects (`effects`), preferred
+
+Put named effects in `effects`; the server builds and escapes the filter graph, probes the inputs, and reports the expected length. Unknown fields are rejected.
+
+| User asks for | `effects` |
+|---|---|
+| 1080p without stretching (black bars) | `{"fit": {"width": 1920, "height": 1080}}` |
+| Vertical for Reels/Shorts with blurred sides | `{"fit": {"width": 1080, "height": 1920, "mode": "blur"}}` (or `"crop"` to fill) |
+| Square | `{"fit": {"width": 1080, "height": 1080, "mode": "crop"}}` |
+| Rotate / flip | `{"rotate": "clockwise"}` (`counter_clockwise`, `upside_down`, `flip_horizontal`, `flip_vertical`) |
+| Fade in and out | `{"fade_in": 1, "fade_out": 1.5}` |
+| Slow motion / faster | `{"speed": 0.5}` / `{"speed": 2}` (0.25–4, pitch kept) |
+| Reverse | `{"reverse": true}` (clips up to 60 s) |
+| Brighter, punchier | `{"color": {"brightness": 0.05, "contrast": 1.1, "saturation": 1.2}}` |
+| Black and white / sepia | `{"look": "black_and_white"}` / `{"look": "sepia"}` |
+| Clean up | `{"denoise": "medium", "sharpen": "light"}` |
+| Film look | `{"vignette": true, "grain": "light"}` |
+| Title / caption | `{"text": [{"text": "Summer 2026", "position": "top", "start": 0, "end": 4}]}` |
+| Even out loudness | `{"audio": {"loudness_lufs": -14}}` (-16 for podcasts) |
+| Remove hiss, more bass, mute | `{"audio": {"denoise": true, "bass_db": 4}}`, `{"audio": {"mute": true}}` |
+
+Other inputs (absolute paths, same folder rules):
+- **Join clips:** `"append": ["D:\\outro.mp4"]`; all are scaled to one frame.
+- **Logo / watermark:** `"overlay": {"path": "D:\\logo.png", "position": "bottom_right", "opacity": 0.8}`.
+- **Background music:** `"audio_track": {"path": "D:\\music.mp3", "volume_db": -12}`, or `"mode": "replace"` to swap the audio.
+
+Don't set `resolution` or `filter_complex` together with effects, and don't use `copy` codecs for streams that are being changed. Show the user the preview's `output_duration_secs` and any `warnings`.
+
+## Recipe tools
+
+`ffmpeg_thumbnail`, `ffmpeg_contact_sheet`, `ffmpeg_gif` and `ffmpeg_extract_audio` are **dry runs unless `execute: true`**. Call once without `execute`, show the command, and call again with `execute: true` after the user agrees.
+
+## Progress
+
+Long runs send progress notifications; the final result still has the exit code, elapsed time and output paths.
+
+## Raw `filter_complex` (fallback)
+
+Only when no named effect covers the request. `filter_complex` is enabled, restricted to allowlisted stream-only filters (no movie/subtitles/LUT/textfile, which read files). Use `[0:v]`/`[0:a]` as inputs, label outputs, and set `map` to those labels (e.g. `["[v]", "[a]"]`); map `0:a` if the audio is untouched. When a graph changes the video, do not also set `resolution`.
+
+- Fit to a frame without stretching: `[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1[v]`
+- Fade in/out (duration from the probe, D): `fade=t=in:st=0:d=1,fade=t=out:st=D-1:d=1` and `afade` likewise on audio
+- Loudness normalise: `[0:a]loudnorm=I=-14:TP=-1:LRA=11[a]`
+- Light sharpen after upscaling: `unsharp=5:5:0.6`
+
+Always preview with `ffmpeg_build_command` and explain each effect in plain words before running.
