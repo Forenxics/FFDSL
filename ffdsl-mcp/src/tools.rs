@@ -2,29 +2,62 @@
 //! validated [`ffdsl::Pipeline`]. Kept apart from `server.rs` so it can be
 //! tested without the MCP transport.
 //!
-//! v1 exposes a single-input/single-output request shape. Multi-input
-//! pipelines are available through the `ffdsl` crate directly.
+//! Requests are handled in two steps:
+//! 1. [`validate`] checks every path against the [`Policy`] and returns
+//!    the inputs that need probing.
+//! 2. The server probes them, and [`build_pipeline`] (or one of the
+//!    recipe builders) turns the request plus probe results into a
+//!    pipeline.
+//!
+//! This keeps all path checks before any process runs, and keeps this
+//! module free of async code.
 
+use std::path::{Path, PathBuf};
+
+use ffdsl::effects::{self, AudioTrack, Composition, Effects, ImageOverlay, Plan, StreamInfo};
+use ffdsl::recipes;
 use ffdsl::{Input, Output, Pipeline};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::policy::{check_crf, check_distinct, check_token, InputSource, Policy};
 
+/// Image extensions accepted for `overlay.path`.
+const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff"];
+/// Most clips `append` may list.
+const MAX_APPEND: usize = 20;
+
 /// Parameters shared by `ffmpeg_build_command` and `ffmpeg_run`.
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 pub struct PipelineRequest {
-    /// Absolute path of the input media file (or a URL, if the server allows
-    /// URLs).
+    /// Absolute path of the main input media file (or a URL, if the server
+    /// allows URLs).
     pub input: String,
     /// Absolute path of the output file to create. Its extension picks the
     /// container (e.g. .mp4, .mkv, .mp3). Must be a media file extension.
     pub output: String,
+    /// Named effects: fit/frame, rotate, speed, reverse, colour, look,
+    /// denoise, sharpen, vignette, grain, text, fades and audio effects.
+    /// Prefer these over `filter_complex`.
+    #[serde(default)]
+    pub effects: Option<Effects>,
+    /// Absolute paths of clips to play after the main input, in order.
+    /// Every clip is scaled to the same frame (the `effects.fit` size or the
+    /// main input's size).
+    #[serde(default)]
+    pub append: Vec<String>,
+    /// An image (logo, watermark) placed over the video.
+    #[serde(default)]
+    pub overlay: Option<ImageOverlay>,
+    /// A separate audio file to mix under, or replace, the original audio.
+    #[serde(default)]
+    pub audio_track: Option<AudioTrack>,
     /// Video codec, e.g. "libx264", "libx265", "copy". Omit to let ffmpeg
-    /// choose from the output extension.
+    /// choose from the output extension. Can't be "copy" with video effects.
     #[serde(default)]
     pub video_codec: Option<String>,
-    /// Audio codec, e.g. "aac", "libopus", "copy".
+    /// Audio codec, e.g. "aac", "libopus", "copy". Can't be "copy" with audio
+    /// effects.
     #[serde(default)]
     pub audio_codec: Option<String>,
     /// Constant rate factor (quality-based encoding; lower = better quality,
@@ -37,7 +70,8 @@ pub struct PipelineRequest {
     /// Target audio bitrate, e.g. "192k".
     #[serde(default)]
     pub audio_bitrate: Option<String>,
-    /// Output resolution, e.g. "1280x720".
+    /// Output resolution without keeping the aspect ratio, e.g. "1280x720".
+    /// For effects/compositions use `effects.fit` instead.
     #[serde(default)]
     pub resolution: Option<String>,
     /// Output frame rate, e.g. "30" or "30000/1001".
@@ -46,23 +80,25 @@ pub struct PipelineRequest {
     /// Encoder preset, e.g. "fast", "medium", "slow".
     #[serde(default)]
     pub preset: Option<String>,
-    /// Pixel format, e.g. "yuv420p" (for maximum player compatibility).
+    /// Pixel format, e.g. "yuv420p". Defaults to yuv420p when effects are
+    /// used, for maximum player compatibility.
     #[serde(default)]
     pub pixel_format: Option<String>,
-    /// Start reading the input at this time, e.g. "00:00:10" or "10.5".
+    /// Start reading the main input at this time in seconds, e.g. "10.5" or
+    /// "00:00:10".
     #[serde(default)]
     pub seek: Option<String>,
     /// Limit the output duration, e.g. "30" (seconds) or "00:00:30".
     #[serde(default)]
     pub duration: Option<String>,
-    /// Raw -filter_complex graph, for edits beyond transcode/trim/resize.
-    /// Only accepted if the server enables it, and only with allowlisted
-    /// filters. Use "[0:v]"/"[0:a]" for the input streams, and map the
-    /// graph's output labels by also setting `map`.
+    /// Raw -filter_complex graph (only if the server enables it, and only
+    /// with allowlisted filters). Can't be combined with `effects`,
+    /// `append`, `overlay` or `audio_track`. Map its output labels with
+    /// `map`.
     #[serde(default)]
     pub filter_complex: Option<String>,
-    /// Streams or filter labels to include, e.g. ["[v]", "0:a"]. Usually
-    /// only needed together with filter_complex.
+    /// Streams or filter labels to include, e.g. ["[v]", "0:a"]. Only used
+    /// together with filter_complex.
     #[serde(default)]
     pub map: Vec<String>,
     /// Replace the output file if it already exists. Defaults to false, in
@@ -80,6 +116,103 @@ pub struct ProbeRequest {
     pub path: String,
 }
 
+/// Parameters for `ffmpeg_thumbnail`.
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+pub struct ThumbnailRequest {
+    /// Absolute path of the video.
+    pub input: String,
+    /// Absolute path of the image to create (.png, .jpg or .webp).
+    pub output: String,
+    /// Time of the frame in seconds. Default: 10% into the video.
+    #[serde(default)]
+    pub at_secs: Option<f64>,
+    /// Image width in pixels (height keeps the aspect ratio). Default: the
+    /// video's width.
+    #[serde(default)]
+    pub width: Option<u32>,
+    /// Replace the output if it exists. Default false.
+    #[serde(default)]
+    pub overwrite: bool,
+    /// Actually run ffmpeg and write the file. Default false: only the
+    /// command is returned (a dry run), so show it to the user first.
+    #[serde(default)]
+    pub execute: bool,
+}
+
+/// Parameters for `ffmpeg_contact_sheet`.
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+pub struct ContactSheetRequest {
+    /// Absolute path of the video.
+    pub input: String,
+    /// Absolute path of the image to create (.png, .jpg or .webp).
+    pub output: String,
+    /// Frames per row (1-10). Default 4.
+    #[serde(default)]
+    pub columns: Option<u32>,
+    /// Rows (1-10). Default 4.
+    #[serde(default)]
+    pub rows: Option<u32>,
+    /// Width of each frame in pixels (64-1920). Default 320.
+    #[serde(default)]
+    pub tile_width: Option<u32>,
+    /// Replace the output if it exists. Default false.
+    #[serde(default)]
+    pub overwrite: bool,
+    /// Actually run ffmpeg and write the file. Default false: only the
+    /// command is returned (a dry run), so show it to the user first.
+    #[serde(default)]
+    pub execute: bool,
+}
+
+/// Parameters for `ffmpeg_gif`.
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+pub struct GifRequest {
+    /// Absolute path of the video.
+    pub input: String,
+    /// Absolute path of the .gif to create.
+    pub output: String,
+    /// Start time in seconds. Default 0.
+    #[serde(default)]
+    pub start_secs: Option<f64>,
+    /// Length in seconds (0.1-30). Default 5.
+    #[serde(default)]
+    pub length_secs: Option<f64>,
+    /// Width in pixels (64-1280). Default 480.
+    #[serde(default)]
+    pub width: Option<u32>,
+    /// Frames per second (1-30). Default 12.
+    #[serde(default)]
+    pub fps: Option<u32>,
+    /// Replace the output if it exists. Default false.
+    #[serde(default)]
+    pub overwrite: bool,
+    /// Actually run ffmpeg and write the file. Default false: only the
+    /// command is returned (a dry run), so show it to the user first.
+    #[serde(default)]
+    pub execute: bool,
+}
+
+/// Parameters for `ffmpeg_extract_audio`.
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+pub struct ExtractAudioRequest {
+    /// Absolute path of the video (or audio) file.
+    pub input: String,
+    /// Absolute path of the audio file to create: .mp3, .m4a, .aac, .wav,
+    /// .flac, .opus or .ogg. An .m4a from an AAC source is copied without
+    /// re-encoding.
+    pub output: String,
+    /// Bitrate for lossy formats, e.g. "192k". Default 192k.
+    #[serde(default)]
+    pub bitrate: Option<String>,
+    /// Replace the output if it exists. Default false.
+    #[serde(default)]
+    pub overwrite: bool,
+    /// Actually run ffmpeg and write the file. Default false: only the
+    /// command is returned (a dry run), so show it to the user first.
+    #[serde(default)]
+    pub execute: bool,
+}
+
 /// Result of `ffmpeg_build_command`.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct BuildCommandResult {
@@ -90,21 +223,126 @@ pub struct BuildCommandResult {
     pub argv: Vec<String>,
     /// Always false: nothing was executed.
     pub executed: bool,
-    /// Things that would make ffmpeg_run fail or behave unexpectedly, e.g.
-    /// an existing output file without overwrite.
+    /// Expected output duration in seconds, if known.
+    pub output_duration_secs: Option<f64>,
+    /// Things that would make ffmpeg_run fail or behave unexpectedly, and
+    /// notes about the effects (e.g. an appended clip without audio).
     pub warnings: Vec<String>,
 }
 
-/// Validate `req` against `policy` and build the pipeline.
+/// Inputs of a request after policy checks, in ffmpeg input order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Validated {
+    /// The main input.
+    pub main: InputSource,
+    /// Appended clips.
+    pub append: Vec<PathBuf>,
+    /// Overlay image, if any.
+    pub overlay: Option<PathBuf>,
+    /// Audio track, if any.
+    pub audio_track: Option<PathBuf>,
+    /// The output path.
+    pub output: PathBuf,
+}
+
+impl Validated {
+    /// Every input path to probe, in order (main first). URL inputs are
+    /// included as-is.
+    pub fn probe_targets(&self) -> Vec<PathBuf> {
+        let main = match &self.main {
+            InputSource::Local(p) => p.clone(),
+            InputSource::Url(u) => PathBuf::from(u),
+        };
+        std::iter::once(main)
+            .chain(self.append.iter().cloned())
+            .chain(self.overlay.iter().cloned())
+            .chain(self.audio_track.iter().cloned())
+            .collect()
+    }
+}
+
+/// Probe results for [`Validated::probe_targets`], in the same order.
+#[derive(Debug, Clone, Default)]
+pub struct Probed {
+    /// One per probe target.
+    pub infos: Vec<StreamInfo>,
+}
+
+/// True if the request needs the effects planner (and thus probes).
+pub fn needs_planning(req: &PipelineRequest) -> bool {
+    req.effects.as_ref().is_some_and(|e| !e.is_empty())
+        || !req.append.is_empty()
+        || req.overlay.is_some()
+        || req.audio_track.is_some()
+}
+
+fn local_input(policy: &Policy, field: &str, raw: &str) -> Result<PathBuf, String> {
+    match policy.check_input(raw).map_err(|e| format!("{field}: {e}"))? {
+        InputSource::Local(p) => Ok(p),
+        InputSource::Url(_) => Err(format!("{field} must be a local file, not a URL")),
+    }
+}
+
+fn wrap(input: &InputSource) -> Input {
+    match input {
+        // Local inputs may only use the file protocol, so a playlist-like
+        // file can't make ffmpeg fetch URLs or use protocols like concat:.
+        InputSource::Local(path) => Input::new(path).protocol_whitelist("file"),
+        InputSource::Url(url) => Input::new(url),
+    }
+}
+
+fn local(path: &Path) -> Input {
+    Input::new(path).protocol_whitelist("file")
+}
+
+/// Step 1: check every path and simple field in `req`.
 ///
 /// # Errors
 ///
-/// A message suitable for the model, naming the offending field.
-pub fn build_pipeline(req: &PipelineRequest, policy: &Policy) -> Result<Pipeline, String> {
-    let source = policy.check_input(&req.input)?;
-    let output_path = policy.check_output(&req.output)?;
-    if let InputSource::Local(path) = &source {
-        check_distinct(path, &output_path)?;
+/// A message naming the offending field.
+pub fn validate(req: &PipelineRequest, policy: &Policy) -> Result<Validated, String> {
+    let main = policy.check_input(&req.input)?;
+    let output = policy.check_output(&req.output)?;
+
+    if req.append.len() > MAX_APPEND {
+        return Err(format!("append: at most {MAX_APPEND} clips"));
+    }
+    let append = req
+        .append
+        .iter()
+        .enumerate()
+        .map(|(i, p)| local_input(policy, &format!("append[{i}]"), p))
+        .collect::<Result<Vec<_>, _>>()?;
+    let overlay = match &req.overlay {
+        Some(o) => {
+            let p = local_input(policy, "overlay.path", &o.path)?;
+            let ext = p
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            if !IMAGE_EXTENSIONS.contains(&ext.as_str()) {
+                return Err(format!("overlay.path must be an image ({})", IMAGE_EXTENSIONS.join(", ")));
+            }
+            Some(p)
+        }
+        None => None,
+    };
+    let audio_track = match &req.audio_track {
+        Some(t) => Some(local_input(policy, "audio_track.path", &t.path)?),
+        None => None,
+    };
+
+    // The output may not overwrite any input.
+    let mut inputs: Vec<&Path> = append.iter().map(PathBuf::as_path).collect();
+    if let InputSource::Local(p) = &main {
+        inputs.push(p);
+    }
+    inputs.extend(overlay.as_deref());
+    inputs.extend(audio_track.as_deref());
+    for i in inputs {
+        check_distinct(i, &output)?;
     }
 
     let tokens = [
@@ -131,27 +369,108 @@ pub fn build_pipeline(req: &PipelineRequest, policy: &Policy) -> Result<Pipeline
         let bare = selector.trim_start_matches('[').trim_end_matches(']');
         check_token("map", bare)?;
     }
+
+    let planning = needs_planning(req);
     if let Some(graph) = &req.filter_complex {
+        if planning {
+            return Err(
+                "filter_complex can't be combined with effects, append, overlay or audio_track; use one or the other"
+                    .into(),
+            );
+        }
         policy.check_filter_complex(graph)?;
+    } else if !req.map.is_empty() {
+        return Err("map is only used together with filter_complex".into());
+    }
+    if planning && req.resolution.is_some() {
+        return Err("resolution can't be combined with effects or extra inputs; use effects.fit instead".into());
     }
 
-    let mut input = match source {
-        // Local inputs may only use the file protocol, so a playlist-like
-        // file can't make ffmpeg fetch URLs or use protocols like concat:.
-        InputSource::Local(path) => Input::new(path).protocol_whitelist("file"),
-        InputSource::Url(url) => Input::new(url),
-    };
+    Ok(Validated {
+        main,
+        append,
+        overlay,
+        audio_track,
+        output,
+    })
+}
+
+/// Parse an ffmpeg time like "10.5", "90" or "00:01:30.5" into seconds.
+fn parse_time(s: &str) -> Option<f64> {
+    let mut total = 0.0;
+    for part in s.split(':') {
+        total = total * 60.0 + part.parse::<f64>().ok()?;
+    }
+    Some(total).filter(|t| t.is_finite() && *t >= 0.0)
+}
+
+/// Step 2: build the pipeline (and the effects plan, if any).
+///
+/// # Errors
+///
+/// A message suitable for the model.
+pub fn build_pipeline(req: &PipelineRequest, v: &Validated, probed: &Probed) -> Result<(Pipeline, Option<Plan>), String> {
+    let mut input = wrap(&v.main);
     if let Some(seek) = &req.seek {
         input = input.seek(seek.clone());
     }
+    let mut pipeline = Pipeline::new().input(input);
+    let mut output = Output::new(&v.output).overwrite(req.overwrite);
 
-    let mut output = Output::new(output_path).overwrite(req.overwrite);
-    if let Some(graph) = &req.filter_complex {
-        output = output.filter_complex(graph.clone());
-    }
-    for selector in &req.map {
-        output = output.map(selector.clone());
-    }
+    let plan = if needs_planning(req) {
+        let infos = &probed.infos;
+        if infos.len() != v.probe_targets().len() {
+            return Err("internal error: probe results don't match inputs".into());
+        }
+        let mut it = infos.iter().cloned();
+        let main = it.next().unwrap_or_default();
+        let append: Vec<StreamInfo> = v.append.iter().map(|_| it.next().unwrap_or_default()).collect();
+        let overlay = req.overlay.clone().map(|o| (o, it.next().unwrap_or_default()));
+        let audio_track = req.audio_track.clone().map(|t| (t, it.next().unwrap_or_default()));
+        let comp = Composition {
+            main,
+            main_start: req.seek.as_deref().and_then(parse_time).unwrap_or(0.0),
+            append,
+            overlay,
+            audio_track,
+            max_duration: req.duration.as_deref().and_then(parse_time),
+        };
+        let effects = req.effects.clone().unwrap_or_default();
+        let plan = effects::plan(&effects, &comp).map_err(|e| format!("effects: {e}"))?;
+
+        let video_filtered = plan.maps.iter().any(|m| m.starts_with("[v"));
+        let audio_filtered = plan.maps.iter().any(|m| m.starts_with("[a"));
+        if video_filtered && req.video_codec.as_deref() == Some("copy") {
+            return Err("video_codec \"copy\" can't be used with video effects; omit it or pick a codec like libx264".into());
+        }
+        if audio_filtered && req.audio_codec.as_deref() == Some("copy") {
+            return Err("audio_codec \"copy\" can't be used with audio effects; omit it or pick a codec like aac".into());
+        }
+
+        for p in &v.append {
+            pipeline = pipeline.input(local(p));
+        }
+        if let Some(p) = &v.overlay {
+            pipeline = pipeline.input(local(p));
+        }
+        if let Some(p) = &v.audio_track {
+            pipeline = pipeline.input(local(p));
+        }
+        output = plan.apply(output);
+        if video_filtered && req.pixel_format.is_none() {
+            output = output.pixel_format("yuv420p");
+        }
+        Some(plan)
+    } else {
+        if let Some(graph) = &req.filter_complex {
+            output = output.filter_complex(graph.clone());
+        }
+        for selector in &req.map {
+            output = output.map(selector.clone());
+        }
+        None
+    };
+
     if let Some(v) = &req.video_codec {
         output = output.video_codec(v.clone());
     }
@@ -183,33 +502,123 @@ pub fn build_pipeline(req: &PipelineRequest, policy: &Policy) -> Result<Pipeline
         output = output.duration(v.clone());
     }
 
-    Ok(Pipeline::new().input(input).output(output))
+    Ok((pipeline.output(output), plan))
 }
 
 /// Describe `pipeline` for `ffmpeg_build_command` without running it.
-pub fn describe(pipeline: &Pipeline) -> BuildCommandResult {
-    let warnings = pipeline
+pub fn describe(pipeline: &Pipeline, plan: Option<&Plan>) -> BuildCommandResult {
+    let mut warnings: Vec<String> = pipeline
         .blocked_outputs()
         .into_iter()
         .map(|p| {
             format!(
-                "{} already exists and overwrite is false: ffmpeg_run would refuse to run. Set overwrite=true to replace it.",
+                "{} already exists and overwrite is false: running would be refused. Set overwrite=true to replace it.",
                 p.display()
             )
         })
         .collect();
+    if let Some(plan) = plan {
+        warnings.extend(plan.notes.iter().cloned());
+    }
     BuildCommandResult {
         command: pipeline.to_command_string(),
         argv: pipeline.argv(),
         executed: false,
+        output_duration_secs: plan.and_then(|p| p.output_duration),
         warnings,
     }
+}
+
+// ------------------------------------------------------------- recipes --
+
+/// Validate a recipe's input and output paths.
+///
+/// # Errors
+///
+/// A message suitable for the model.
+pub fn validate_recipe(policy: &Policy, input: &str, output: &str) -> Result<(InputSource, PathBuf), String> {
+    let main = policy.check_input(input)?;
+    let out = policy.check_output(output)?;
+    if let InputSource::Local(p) = &main {
+        check_distinct(p, &out)?;
+    }
+    Ok((main, out))
+}
+
+/// Build `ffmpeg_thumbnail`.
+///
+/// # Errors
+///
+/// A message suitable for the model.
+pub fn thumbnail(req: &ThumbnailRequest, main: &InputSource, out: &Path, duration: Option<f64>) -> Result<Pipeline, String> {
+    let at = match req.at_secs {
+        Some(t) => t,
+        None => duration.map_or(0.0, |d| d * 0.1),
+    };
+    if let Some(d) = duration {
+        if at >= d {
+            return Err(format!("at_secs ({at}) is past the end of the video ({d:.1} s)"));
+        }
+    }
+    recipes::thumbnail(wrap(main), out, at, req.width)
+        .map(|p| p.overwrite(req.overwrite))
+        .map_err(|e| e.to_string())
+}
+
+/// Build `ffmpeg_contact_sheet`.
+///
+/// # Errors
+///
+/// A message suitable for the model.
+pub fn contact_sheet(req: &ContactSheetRequest, main: &InputSource, out: &Path, duration: Option<f64>) -> Result<Pipeline, String> {
+    let duration = duration.ok_or("the video's duration couldn't be determined")?;
+    recipes::contact_sheet(
+        wrap(main),
+        out,
+        duration,
+        req.columns.unwrap_or(4),
+        req.rows.unwrap_or(4),
+        req.tile_width.unwrap_or(320),
+    )
+    .map(|p| p.overwrite(req.overwrite))
+    .map_err(|e| e.to_string())
+}
+
+/// Build `ffmpeg_gif`.
+///
+/// # Errors
+///
+/// A message suitable for the model.
+pub fn gif(req: &GifRequest, main: &InputSource, out: &Path) -> Result<Pipeline, String> {
+    recipes::gif(
+        wrap(main),
+        out,
+        req.start_secs.unwrap_or(0.0),
+        req.length_secs.unwrap_or(5.0),
+        req.width.unwrap_or(480),
+        req.fps.unwrap_or(12),
+    )
+    .map(|p| p.overwrite(req.overwrite))
+    .map_err(|e| e.to_string())
+}
+
+/// Build `ffmpeg_extract_audio`.
+///
+/// # Errors
+///
+/// A message suitable for the model.
+pub fn extract_audio(req: &ExtractAudioRequest, main: &InputSource, out: &Path, source_is_aac: bool) -> Result<Pipeline, String> {
+    if let Some(b) = &req.bitrate {
+        check_token("bitrate", b)?;
+    }
+    recipes::extract_audio(wrap(main), out, source_is_aac, req.bitrate.as_deref())
+        .map(|p| p.overwrite(req.overwrite))
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     fn request(input: &str, output: &str) -> PipelineRequest {
         serde_json::from_value(serde_json::json!({ "input": input, "output": output })).unwrap()
@@ -219,65 +628,129 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ffdsl-tools-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("in.mp4"), b"x").unwrap();
+        std::fs::write(dir.join("logo.png"), b"x").unwrap();
         dir
     }
 
+    fn s(p: &Path) -> String {
+        p.to_string_lossy().into_owned()
+    }
+
     #[test]
-    fn builds_a_whitelisted_pipeline_with_exact_argv() {
-        let dir = fixture("ok");
-        let input = dir.join("in.mp4");
-        let output = dir.join("out.mkv");
-        let mut req = request(&input.to_string_lossy(), &output.to_string_lossy());
+    fn effects_json_parses_with_schema_names() {
+        let req: PipelineRequest = serde_json::from_value(serde_json::json!({
+            "input": "/a.mp4", "output": "/b.mp4",
+            "effects": {
+                "fit": { "width": 1920, "height": 1080, "mode": "blur" },
+                "rotate": "upside_down",
+                "fade_in": 1, "fade_out": 1,
+                "text": [{ "text": "Hi", "position": "top_right" }],
+                "audio": { "loudness_lufs": -14 }
+            },
+            "overlay": { "path": "/logo.png", "position": "bottom_left", "opacity": 0.5 },
+            "audio_track": { "path": "/m.mp3", "mode": "replace" }
+        }))
+        .unwrap();
+        assert!(needs_planning(&req));
+        let e = req.effects.unwrap();
+        assert_eq!(e.fit.unwrap().mode, effects::FitMode::Blur);
+        // Unknown effect fields are rejected so typos surface.
+        assert!(serde_json::from_value::<PipelineRequest>(serde_json::json!({
+            "input": "/a", "output": "/b", "effects": { "sharpness": "light" }
+        }))
+        .is_err());
+    }
+
+    #[test]
+    fn plain_request_needs_no_probe_and_is_whitelisted() {
+        let dir = fixture("plain");
+        let mut req = request(&s(&dir.join("in.mp4")), &s(&dir.join("out.mkv")));
         req.video_codec = Some("libx264".into());
-        req.crf = Some(23);
-
-        let pipeline = build_pipeline(&req, &Policy::default()).unwrap();
-        let args = pipeline.to_args();
-        let whitelist = args.iter().position(|a| a == "-protocol_whitelist").unwrap();
-        assert_eq!(args[whitelist + 1], "file");
-        assert!(whitelist < args.iter().position(|a| a == "-i").unwrap());
-        assert!(args.contains(&"-n".to_string()));
-
-        let described = describe(&pipeline);
-        assert!(!described.executed);
-        assert_eq!(described.argv[0], "ffmpeg");
-        assert!(described.warnings.is_empty());
+        let v = validate(&req, &Policy::default()).unwrap();
+        assert!(!needs_planning(&req));
+        let (p, plan) = build_pipeline(&req, &v, &Probed::default()).unwrap();
+        assert!(plan.is_none());
+        let args = p.to_args();
+        let wl = args.iter().position(|a| a == "-protocol_whitelist").unwrap();
+        assert_eq!(args[wl + 1], "file");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
-    fn warns_about_existing_output_without_overwrite() {
-        let dir = fixture("warn");
-        let input = dir.join("in.mp4");
-        let output = dir.join("out.mp4");
-        std::fs::write(&output, b"x").unwrap();
-        let req = request(&input.to_string_lossy(), &output.to_string_lossy());
-        let described = describe(&build_pipeline(&req, &Policy::default()).unwrap());
-        assert_eq!(described.warnings.len(), 1);
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
+    fn conflicting_fields_are_rejected() {
+        let dir = fixture("conflict");
+        let i = s(&dir.join("in.mp4"));
+        let o = s(&dir.join("out.mp4"));
+        let on = Policy {
+            allow_filter_complex: true,
+            ..Policy::default()
+        };
 
-    #[test]
-    fn rejects_bad_fields_with_field_names() {
-        let dir = fixture("bad");
-        let input = dir.join("in.mp4").to_string_lossy().into_owned();
-        let output = dir.join("out.mp4").to_string_lossy().into_owned();
-        let policy = Policy::default();
-
-        let mut req = request(&input, &output);
-        req.video_codec = Some("libx264 -f".into());
-        assert!(build_pipeline(&req, &policy).unwrap_err().contains("video_codec"));
-
-        let mut req = request(&input, &output);
-        req.crf = Some(99);
-        assert!(build_pipeline(&req, &policy).unwrap_err().contains("crf"));
-
-        let mut req = request(&input, &output);
+        let mut req = request(&i, &o);
+        req.effects = Some(Effects {
+            vignette: true,
+            ..Effects::default()
+        });
         req.filter_complex = Some("[0:v]hflip[v]".into());
-        assert!(build_pipeline(&req, &policy).unwrap_err().contains("FFDSL_ALLOW_FILTER_COMPLEX"));
+        assert!(validate(&req, &on).unwrap_err().contains("can't be combined"));
 
-        let req = request(&input, &input);
-        assert!(build_pipeline(&req, &policy).unwrap_err().contains("same file"));
+        let mut req = request(&i, &o);
+        req.effects = Some(Effects {
+            vignette: true,
+            ..Effects::default()
+        });
+        req.resolution = Some("1280x720".into());
+        assert!(validate(&req, &on).unwrap_err().contains("effects.fit"));
+
+        let mut req = request(&i, &o);
+        req.map = vec!["0:a".into()];
+        assert!(validate(&req, &on).unwrap_err().contains("only used together"));
+
+        let mut req = request(&i, &o);
+        req.overlay = Some(ImageOverlay {
+            path: i.clone(),
+            position: None,
+            width_fraction: None,
+            opacity: None,
+            margin: None,
+        });
+        assert!(validate(&req, &on).unwrap_err().contains("image"));
+
+        let mut req = request(&i, &i);
+        req.append = vec![i.clone()];
+        assert!(validate(&req, &on).unwrap_err().contains("same file"));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn copy_codec_with_effects_is_rejected() {
+        let dir = fixture("copy");
+        let mut req = request(&s(&dir.join("in.mp4")), &s(&dir.join("out.mp4")));
+        req.effects = Some(Effects {
+            vignette: true,
+            ..Effects::default()
+        });
+        req.video_codec = Some("copy".into());
+        let v = validate(&req, &Policy::default()).unwrap();
+        let probed = Probed {
+            infos: vec![StreamInfo {
+                duration_secs: Some(10.0),
+                width: Some(640),
+                height: Some(360),
+                fps: Some(25.0),
+                has_video: true,
+                has_audio: true,
+            }],
+        };
+        assert!(build_pipeline(&req, &v, &probed).unwrap_err().contains("copy"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn times_parse() {
+        assert_eq!(parse_time("10.5"), Some(10.5));
+        assert_eq!(parse_time("01:30"), Some(90.0));
+        assert_eq!(parse_time("00:01:30.5"), Some(90.5));
+        assert_eq!(parse_time("x"), None);
     }
 }

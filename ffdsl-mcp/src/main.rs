@@ -5,7 +5,10 @@
 //! Tools:
 //! - `ffmpeg_probe`: inspect a media file (read-only).
 //! - `ffmpeg_build_command`: preview the exact command (read-only, runs nothing).
-//! - `ffmpeg_run`: execute it (destructive: writes the output file).
+//! - `ffmpeg_run`: execute it (destructive: writes the output file), with live
+//!   progress notifications.
+//! - `ffmpeg_thumbnail`, `ffmpeg_contact_sheet`, `ffmpeg_gif`,
+//!   `ffmpeg_extract_audio`: one-call recipes (dry run unless `execute`).
 //!
 //! What the tools may touch is controlled by environment variables; see
 //! `policy.rs` and the README. stdout carries the MCP protocol, so all
