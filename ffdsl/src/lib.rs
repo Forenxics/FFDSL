@@ -14,6 +14,13 @@
 //! Nothing ever goes through a shell. For options the DSL doesn't model,
 //! every builder has a `.raw_arg(...)` escape hatch.
 //!
+//! On top of the builder:
+//! - [`effects`]: named, validated effect presets (fit, fades, speed,
+//!   colour, text, loudness, …) and multi-input compositions (appended
+//!   clips, image overlays, audio tracks) compiled into filter graphs.
+//! - [`recipes`]: one-call pipelines for thumbnails, contact sheets, GIFs
+//!   and audio extraction.
+//!
 //! # Example
 //!
 //! ```
@@ -34,6 +41,7 @@
 //! assert_eq!(pipeline.argv()[0], "ffmpeg");
 //! ```
 
+pub mod effects;
 mod error;
 mod exec;
 pub mod filter_graph;
@@ -44,6 +52,7 @@ pub mod probe;
 mod progress;
 pub mod progress_parse;
 pub mod quote;
+pub mod recipes;
 mod run;
 mod tail;
 

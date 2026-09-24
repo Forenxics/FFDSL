@@ -108,6 +108,37 @@ fn num<T: std::str::FromStr>(s: Option<&String>) -> Option<T> {
     s.and_then(|v| v.trim().parse().ok())
 }
 
+impl MediaInfo {
+    /// The subset of this probe that [`crate::effects::plan`] needs.
+    pub fn stream_info(&self) -> crate::effects::StreamInfo {
+        let video = self.streams.iter().find(|s| s.codec_type.as_deref() == Some("video"));
+        let fps = video.and_then(|v| v.avg_frame_rate.as_deref()).and_then(parse_rate);
+        crate::effects::StreamInfo {
+            duration_secs: self.duration_secs,
+            width: video.and_then(|v| v.width).and_then(|w| u32::try_from(w).ok()),
+            height: video.and_then(|v| v.height).and_then(|h| u32::try_from(h).ok()),
+            fps,
+            has_video: video.is_some(),
+            has_audio: self.streams.iter().any(|s| s.codec_type.as_deref() == Some("audio")),
+        }
+    }
+
+    /// Codec name of the first audio stream, if any.
+    pub fn audio_codec(&self) -> Option<&str> {
+        self.streams
+            .iter()
+            .find(|s| s.codec_type.as_deref() == Some("audio"))
+            .and_then(|s| s.codec_name.as_deref())
+    }
+}
+
+/// Parse an ffprobe rate like `"24/1"` or `"30000/1001"`; `None` for `0/0`.
+fn parse_rate(rate: &str) -> Option<f64> {
+    let (n, d) = rate.split_once('/').unwrap_or((rate, "1"));
+    let (n, d): (f64, f64) = (n.trim().parse().ok()?, d.trim().parse().ok()?);
+    (d > 0.0 && n > 0.0).then(|| n / d).filter(|f| f.is_finite())
+}
+
 /// Convert ffprobe's `-print_format json` output into a [`MediaInfo`].
 ///
 /// # Errors
@@ -244,6 +275,20 @@ mod tests {
         let info = parse_ffprobe_json(r#"{"streams": [{"index": 0, "duration": "N/A"}]}"#).unwrap();
         assert_eq!(info.format_name, None);
         assert_eq!(info.streams[0].duration_secs, None);
+    }
+
+    #[test]
+    fn stream_info_and_rates() {
+        let json = r#"{"streams":[{"index":0,"codec_type":"video","width":1344,"height":768,"avg_frame_rate":"24/1"},
+                                  {"index":1,"codec_type":"audio","codec_name":"aac"}],
+                      "format":{"duration":"119.676"}}"#;
+        let info = parse_ffprobe_json(json).unwrap();
+        let s = info.stream_info();
+        assert_eq!((s.width, s.height, s.fps), (Some(1344), Some(768), Some(24.0)));
+        assert!(s.has_video && s.has_audio);
+        assert_eq!(info.audio_codec(), Some("aac"));
+        assert_eq!(parse_rate("30000/1001").map(|f| (f * 1000.0).round()), Some(29970.0));
+        assert_eq!(parse_rate("0/0"), None);
     }
 
     #[test]
