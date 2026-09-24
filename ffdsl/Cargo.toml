@@ -1,0 +1,20 @@
+[package]
+name = "ffdsl"
+version = "0.2.0"
+description = "A typed Rust DSL for building and running ffmpeg command pipelines"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+thiserror.workspace = true
+# Only `spawn_blocking` is needed from tokio; process supervision is std.
+tokio = { workspace = true, features = ["rt"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }

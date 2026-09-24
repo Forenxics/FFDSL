@@ -1,0 +1,7 @@
+/target
+# Cargo.lock is committed on purpose: ffdsl-mcp is a binary, so builds
+# should be reproducible (audit L5).
+*.mp4
+*.mkv
+*.mov
+*.wav
