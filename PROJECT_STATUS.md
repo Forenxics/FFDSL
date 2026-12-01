@@ -1,6 +1,6 @@
 # ffdsl / ffdsl-mcp — Project Status
 
-Last updated: 2026-12-01 (session 4: ffmpeg 9.1 upgrade)
+Last updated: 2026-12-01 (session 4: ffmpeg 9.1, GPU filters, optional components)
 
 ## Summary
 
@@ -9,7 +9,7 @@ server (`ffdsl-mcp`) that exposes it as tools over stdio for local,
 single-user use (e.g. from Claude Desktop). The project lives at
 `C:\Users\patri\source\ffdsl`.
 
-**Current version: ffdsl 0.3.0, ffdsl-mcp 0.5.0, plugin 0.5.0** (tags `ffdsl-v0.3.0`, `ffdsl-mcp-v0.3.0`, `ffdsl-mcp-v0.5.0`).
+**Current version: ffdsl 0.4.0, ffdsl-mcp 0.6.0, plugin 0.6.0** (tags `ffdsl-v0.4.0`, `ffdsl-mcp-v0.6.0`).
 ffmpeg on the user's machine: **9.1 "Gauss"** (gyan.dev full build via
 winget `Gyan.FFmpeg`, upgraded 2026-12-01 from 8.1.1). All 103 tests and
 clippy are clean on Windows against 9.1. GPU filters are now allowed per
@@ -72,6 +72,11 @@ Stages: waiting → started → in progress → testing → completed
 | 27 | Upgrade ffmpeg 8.1.1 → 9.1 and verify ffdsl against it | completed: 103 tests + clippy clean on 9.1; all 97 allowlisted and planner filters present, none removed; 9 new filters stay blocked; `ocio` classed as file access |
 | 28 | ffdsl-mcp 0.5.0: GPU filters allowed per GPU type that passes a test run (`hw.rs`, `FFDSL_HW_FILTERS`) | testing: 113 tests + clippy clean on Windows; real GPU graphs ran on Vulkan, OpenCL, QSV, D3D12 (Intel Arc 140V); CUDA/AMF/VA-API/VideoToolbox untested on real hardware; live check after Claude Desktop restart pending |
 | 29 | Allowlist `latticepal`, `gainmap` (ffmpeg 9.1) | completed: both run in real 9.1 graphs |
+| 30 | Optional components: scoping (install command + settings; scripts opt-in with warning; built-ins as named effects) | completed |
+| 31 | Research sources/hashes: frei0r 3.7.1, whisper models + Silero VAD (pinned SHA-256), lensfun DB v2 (unhashed nightly), AviSynth+/VapourSynth (winget) | completed |
+| 32 | ffdsl 0.4.0: `plan_with` + `Resources`; stabilise (pre-pass), lens_correction, hdr_to_sdr, video_plugins, pitch_semitones, audio.plugins; `Pipeline::env` | completed: 69 unit + 3 real-ffmpeg tests pass |
+| 33 | ffdsl-mcp 0.6.0: `components.rs` (settings, status, `install`/`components` CLI), script inputs, `ffmpeg_components`/`ffmpeg_transcribe`/`ffmpeg_compare_quality` | testing: 130 tests + clippy clean; frei0r, lensfun DB, whisper base installed and verified; every installed component ran end to end; live check after Claude Desktop restart pending |
+| 34 | LADSPA plugins and AviSynth+/VapourSynth runtimes | waiting: not installed (user chose to install later); code paths tested for refusal only |
 
 ## Notes / known risks
 
