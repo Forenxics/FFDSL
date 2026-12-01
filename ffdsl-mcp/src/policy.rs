@@ -25,14 +25,17 @@
 //! | `FFDSL_ALLOW_FILTER_COMPLEX` | off | Allow the raw `filter_complex` field, limited to the filters in [`ALLOWED_FILTERS`]. |
 //! | `FFDSL_RUN_TIMEOUT_SECS` | 3600 | Kill `ffmpeg_run` after this long (`0` = no limit). |
 //! | `FFDSL_PROBE_TIMEOUT_SECS` | 30 | Kill `ffmpeg_probe` after this long (`0` = no limit). |
+//! | `FFDSL_HW_FILTERS` | `auto` | GPU filters in `filter_complex`: `auto` allows every GPU type that passes a test run on this computer, `off` none, or a list such as `vulkan,qsv` (each still tested). See `hw.rs`. |
 //!
-//! Dependency-free apart from `ffdsl` itself, so it can be tested on its own.
+//! Depends only on `ffdsl` and `hw.rs`, so it can be tested on its own.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ffdsl::is_local_path;
+
+use crate::hw::{self, HwFamily, HwSetting};
 
 /// File extensions accepted for inputs and outputs (compared
 /// case-insensitively). Deliberately excludes playlists and lists
@@ -67,6 +70,8 @@ pub const ALLOWED_FILTERS: &[&str] = &[
     "hue", "colorchannelmixer", "colorkey", "chromakey", "negate", "edgedetect", "vignette",
     "noise", "delogo", "lutyuv", "lutrgb", "geq", "colorspace", "tonemap", "palettegen",
     "paletteuse", "yadif", "bwdif", "hqdn3d", "nlmeans", "deblock",
+    // ffmpeg 9.1+: per-frame lattice palette (RGB→PAL8), HDR gain map
+    "latticepal", "gainmap",
     // audio
     "atrim", "asetpts", "aresample", "aformat", "anull", "acopy", "asplit", "amix", "amerge",
     "pan", "volume", "loudnorm", "dynaudnorm", "acompressor", "atempo", "afade", "acrossfade",
@@ -97,6 +102,9 @@ pub struct Policy {
     pub run_timeout: Option<Duration>,
     /// Timeout for `ffmpeg_probe`.
     pub probe_timeout: Option<Duration>,
+    /// Which GPU filter families `filter_complex` may use (when they pass
+    /// a test run).
+    pub hw: HwSetting,
 }
 
 impl Default for Policy {
@@ -107,6 +115,7 @@ impl Default for Policy {
             allow_filter_complex: false,
             run_timeout: Some(Duration::from_secs(3600)),
             probe_timeout: Some(Duration::from_secs(30)),
+            hw: HwSetting::Auto,
         }
     }
 }
@@ -186,6 +195,9 @@ impl Policy {
         if let Some(v) = get("FFDSL_PROBE_TIMEOUT_SECS") {
             policy.probe_timeout = parse_timeout("FFDSL_PROBE_TIMEOUT_SECS", &v)?;
         }
+        if let Some(v) = get("FFDSL_HW_FILTERS") {
+            policy.hw = HwSetting::parse(&v.to_string_lossy())?;
+        }
         Ok(policy)
     }
 
@@ -204,9 +216,10 @@ impl Policy {
         let secs = |t: Option<Duration>| t.map_or("none".to_string(), |d| format!("{}s", d.as_secs()));
         format!(
             "paths: absolute, media extensions only, inside {dirs}; URL inputs: {}; filter_complex: {}; \
-             run timeout: {}; probe timeout: {}",
+             hardware filters: {}; run timeout: {}; probe timeout: {}",
             if self.allow_urls { "allowed" } else { "disabled" },
             if self.allow_filter_complex { "allowed (allowlisted filters)" } else { "disabled" },
+            self.hw.describe(),
             secs(self.run_timeout),
             secs(self.probe_timeout),
         )
@@ -315,12 +328,58 @@ impl Policy {
         Ok(path.to_path_buf())
     }
 
+    /// Validate where a Markdown job report may be saved: an absolute `.md`
+    /// path inside the allowed directories that doesn't exist yet (reports
+    /// never replace a file).
+    ///
+    /// # Errors
+    ///
+    /// A message explaining what's wrong, suitable for the model.
+    pub fn check_report_output(&self, raw: &str) -> Result<PathBuf, String> {
+        Self::check_common("save_to", raw)?;
+        let path = Path::new(raw);
+        if !is_local_path(raw) || !path.is_absolute() {
+            return Err(format!("save_to {raw:?} must be an absolute local path"));
+        }
+        if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("md")) {
+            return Err(format!("save_to {raw:?} must end in .md"));
+        }
+        if path.exists() {
+            return Err(format!("save_to {raw:?} already exists; pick a new file name"));
+        }
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .ok_or_else(|| format!("save_to {raw:?} has no parent directory"))?;
+        let canonical_parent = parent
+            .canonicalize()
+            .map_err(|e| format!("save_to directory {} does not exist or can't be opened: {e}", parent.display()))?;
+        if !self.within_allowed(&canonical_parent) {
+            return Err(self.outside_message("save_to", path));
+        }
+        Ok(path.to_path_buf())
+    }
+
     /// Validate a raw `filter_complex` string.
     ///
     /// # Errors
     ///
     /// A message explaining what's wrong, suitable for the model.
-    pub fn check_filter_complex(&self, graph: &str) -> Result<(), String> {
+    ///
+    /// Returns the GPU family the graph uses, if any: the caller must then
+    /// add [`hw::device_args`] so `hwupload` has a device. GPU families are
+    /// only tested (by running ffmpeg) when the graph uses a GPU filter.
+    pub fn check_filter_complex(&self, graph: &str) -> Result<Option<HwFamily>, String> {
+        self.check_filter_complex_with(graph, || hw::available(&self.hw))
+    }
+
+    /// [`Policy::check_filter_complex`] with the available GPU families
+    /// supplied by `available` (called at most once, and only if needed).
+    pub fn check_filter_complex_with(
+        &self,
+        graph: &str,
+        available: impl FnOnce() -> Vec<HwFamily>,
+    ) -> Result<Option<HwFamily>, String> {
         if !self.allow_filter_complex {
             return Err(
                 "filter_complex is disabled on this server (set FFDSL_ALLOW_FILTER_COMPLEX=1 to allow)".into(),
@@ -338,15 +397,81 @@ impl Policy {
         if names.is_empty() {
             return Err("filter_complex contains no filters".into());
         }
+        // GPU filters by family, keeping the first name of each for messages.
+        let mut families: Vec<(HwFamily, String)> = Vec::new();
+        let mut helper: Option<String> = None;
         for name in names {
-            if !ALLOWED_FILTERS.contains(&name.as_str()) {
+            if ALLOWED_FILTERS.contains(&name.as_str()) {
+                continue;
+            }
+            if let Some(why) = hw::never_reason(&name) {
+                return Err(format!("filter_complex: filter {name:?} is not allowed: it {why}"));
+            }
+            if hw::HW_HELPERS.contains(&name.as_str()) {
+                helper.get_or_insert(name);
+                continue;
+            }
+            match hw::family_of(&name) {
+                Some(f) => {
+                    if !families.iter().any(|(g, _)| *g == f) {
+                        families.push((f, name));
+                    }
+                }
+                None => {
+                    return Err(format!(
+                        "filter_complex: filter {name:?} is not in this server's allowlist ({} filters; see ALLOWED_FILTERS in policy.rs, or ffmpeg_list_filters)",
+                        ALLOWED_FILTERS.len()
+                    ))
+                }
+            }
+        }
+        let family = match families.as_slice() {
+            [] => {
+                if let Some(h) = helper {
+                    return Err(format!(
+                        "filter_complex: {h} needs a hardware filter (e.g. scale_vulkan) in the same graph"
+                    ));
+                }
+                return Ok(None);
+            }
+            [(f, _)] => *f,
+            [(a, an), (b, bn), ..] => {
                 return Err(format!(
-                    "filter_complex: filter {name:?} is not in this server's allowlist ({} filters; see ALLOWED_FILTERS in policy.rs)",
-                    ALLOWED_FILTERS.len()
+                    "filter_complex: {an} ({}) and {bn} ({}) use different GPU APIs; use one per graph",
+                    a.name(),
+                    b.name()
+                ))
+            }
+        };
+        let (_, first) = &families[0];
+        if self.hw == HwSetting::Off {
+            return Err(format!(
+                "filter_complex: {first} is a {} GPU filter, and GPU filters are turned off on this server (FFDSL_HW_FILTERS=off)",
+                family.name()
+            ));
+        }
+        if let HwSetting::Only(list) = &self.hw {
+            if !list.contains(&family) {
+                return Err(format!(
+                    "filter_complex: {first} is a {} GPU filter, which FFDSL_HW_FILTERS doesn't enable on this server",
+                    family.name()
                 ));
             }
         }
-        Ok(())
+        let available = available();
+        if !available.contains(&family) {
+            let have = if available.is_empty() {
+                "none".to_string()
+            } else {
+                available.iter().map(|f| f.name()).collect::<Vec<_>>().join(", ")
+            };
+            return Err(format!(
+                "filter_complex: {first} needs {} GPU support, which didn't pass the test run on this computer \
+                 (usable GPU types: {have}; see ffmpeg_list_filters)",
+                family.name()
+            ));
+        }
+        Ok(Some(family))
     }
 }
 
@@ -624,6 +749,52 @@ mod tests {
     }
 
     #[test]
+    fn gpu_filters_need_a_tested_family() {
+        let on = |hw| Policy {
+            allow_filter_complex: true,
+            hw,
+            ..Policy::default()
+        };
+        let vk = on(HwSetting::Assume(vec![HwFamily::Vulkan, HwFamily::OpenCl]));
+        let graph = "[0:v]format=nv12,hwupload,scale_vulkan=w=1280:h=720,hwdownload,format=nv12[v]";
+        assert_eq!(vk.check_filter_complex(graph), Ok(Some(HwFamily::Vulkan)));
+        // Not available here.
+        let err = vk.check_filter_complex("[0:v]hwupload,scale_cuda=1280:720,hwdownload[v]").unwrap_err();
+        assert!(err.contains("cuda") && err.contains("vulkan"), "{err}");
+        // Two APIs in one graph.
+        let err = vk
+            .check_filter_complex("[0:v]hwupload,avgblur_opencl,hwdownload,hwupload,hflip_vulkan,hwdownload[v]")
+            .unwrap_err();
+        assert!(err.contains("one per graph"), "{err}");
+        // Helpers alone, and code-loading filters even when OpenCL works.
+        assert!(vk.check_filter_complex("[0:v]hwupload,hwdownload[v]").unwrap_err().contains("needs a hardware filter"));
+        assert!(vk
+            .check_filter_complex("[0:v]hwupload,program_opencl=source=k.cl:kernel=x,hwdownload[v]")
+            .unwrap_err()
+            .contains("kernel"));
+        // Off: refused without testing anything.
+        let off = on(HwSetting::Off);
+        let err = off
+            .check_filter_complex_with(graph, || panic!("must not test when off"))
+            .unwrap_err();
+        assert!(err.contains("FFDSL_HW_FILTERS=off"), "{err}");
+        // Software graphs never trigger the GPU test.
+        assert_eq!(
+            off.check_filter_complex_with("[0:v]hflip[v]", || panic!("no GPU filter")),
+            Ok(None)
+        );
+    }
+
+    #[test]
+    fn hw_setting_from_env() {
+        let p = Policy::from_lookup(|k| (k == "FFDSL_HW_FILTERS").then(|| OsString::from("vulkan,qsv"))).unwrap();
+        assert_eq!(p.hw, HwSetting::Only(vec![HwFamily::Vulkan, HwFamily::Qsv]));
+        assert!(p.describe().contains("only vulkan, qsv"));
+        assert!(Policy::from_lookup(|k| (k == "FFDSL_HW_FILTERS").then(|| OsString::from("gpu"))).is_err());
+        assert_eq!(Policy::from_lookup(|_| None).unwrap().hw, HwSetting::Auto);
+    }
+
+    #[test]
     fn filter_name_parsing_respects_quotes_and_escapes() {
         assert_eq!(filter_names("[0:v]scale=1:2,hflip[a];[a][1:v]overlay"), ["scale", "hflip", "overlay"]);
         // A ',' inside quotes or escaped is not a separator.
@@ -635,6 +806,18 @@ mod tests {
         // Inside quotes a backslash is literal, so this quote closes and the
         // `movie` filter must be seen.
         assert_eq!(filter_names(r"drawtext=text='x\',movie=a.mp4"), ["drawtext", "movie"]);
+    }
+
+    #[test]
+    fn report_output_checks() {
+        let dir = fixture("report");
+        let p = Policy::default();
+        assert!(p.check_report_output(&s(&dir.join("jobs.md"))).is_ok());
+        assert!(p.check_report_output(&s(&dir.join("jobs.txt"))).unwrap_err().contains(".md"));
+        assert!(p.check_report_output("jobs.md").unwrap_err().contains("absolute"));
+        fs::write(dir.join("old.md"), b"x").unwrap();
+        assert!(p.check_report_output(&s(&dir.join("old.md"))).unwrap_err().contains("exists"));
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

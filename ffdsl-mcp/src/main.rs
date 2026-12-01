@@ -9,11 +9,19 @@
 //!   progress notifications.
 //! - `ffmpeg_thumbnail`, `ffmpeg_contact_sheet`, `ffmpeg_gif`,
 //!   `ffmpeg_extract_audio`: one-call recipes (dry run unless `execute`).
+//! - `ffmpeg_list_filters`: the local ffmpeg build's filters, marked allowed
+//!   or blocked for `filter_complex` (read-only). GPU filters are allowed
+//!   for the GPU types that pass a test run here (see `hw.rs`).
+//! - `ffmpeg_list_jobs`, `ffmpeg_get_job`, `ffmpeg_replay_job`: the job
+//!   records every executed job leaves (see `jobs.rs`), and repeating a job.
 //!
 //! What the tools may touch is controlled by environment variables; see
 //! `policy.rs` and the README. stdout carries the MCP protocol, so all
 //! logging goes to stderr.
 
+mod filters;
+mod hw;
+mod jobs;
 mod policy;
 mod server;
 mod tools;
@@ -37,7 +45,19 @@ async fn main() -> anyhow::Result<()> {
             std::process::exit(2);
         }
     };
-    tracing::info!("starting ffdsl-mcp {} on stdio; {}", env!("CARGO_PKG_VERSION"), policy.describe());
+    let journal = match jobs::JournalSettings::from_env() {
+        Ok(s) => jobs::Journal::new(s),
+        Err(message) => {
+            eprintln!("ffdsl-mcp: invalid configuration: {message}");
+            std::process::exit(2);
+        }
+    };
+    tracing::info!(
+        "starting ffdsl-mcp {} on stdio; {}; {}",
+        env!("CARGO_PKG_VERSION"),
+        policy.describe(),
+        journal.settings.describe()
+    );
     if policy.allowed_dirs.is_empty() {
         tracing::warn!(
             "FFDSL_ALLOWED_DIRS is not set, so any absolute path with a media extension can be read or written. \
@@ -45,7 +65,24 @@ async fn main() -> anyhow::Result<()> {
         );
     }
 
-    let service = server::FfdslServer::new(policy).serve(stdio()).await?;
+    // Test the GPU types in the background, so the first GPU request or
+    // filter listing doesn't wait for it, and log what works.
+    if policy.allow_filter_complex && policy.hw != hw::HwSetting::Off {
+        let setting = policy.hw.clone();
+        std::thread::spawn(move || {
+            let statuses = hw::detect(&setting);
+            let ok: Vec<&str> = statuses.iter().filter(|s| s.available).map(|s| s.family.name()).collect();
+            tracing::info!(
+                "GPU filters usable for: {}",
+                if ok.is_empty() { "none".to_string() } else { ok.join(", ") }
+            );
+            for s in statuses.iter().filter(|s| !s.available) {
+                tracing::debug!("GPU type {} unavailable: {}", s.family.name(), s.detail);
+            }
+        });
+    }
+
+    let service = server::FfdslServer::new(policy, journal).serve(stdio()).await?;
     service.waiting().await?;
     Ok(())
 }

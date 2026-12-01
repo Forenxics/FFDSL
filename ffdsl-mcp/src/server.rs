@@ -7,6 +7,12 @@
 //! - `ffmpeg_thumbnail`, `ffmpeg_contact_sheet`, `ffmpeg_gif`,
 //!   `ffmpeg_extract_audio`: one-call recipes. Dry run unless
 //!   `execute: true`.
+//! - `ffmpeg_list_filters`: the local ffmpeg build's filters, each marked
+//!   allowed or blocked for `filter_complex` (read-only).
+//! - `ffmpeg_list_jobs`, `ffmpeg_get_job`: the job records (read-only,
+//!   except that `ffmpeg_get_job` can save a Markdown report).
+//! - `ffmpeg_replay_job`: repeat a recorded job, optionally changed (dry run
+//!   unless `execute: true`).
 //!
 //! Every failure is returned as a tool result with `isError: true`, not as
 //! a protocol error. The MCP spec reserves protocol errors for malformed
@@ -17,9 +23,12 @@
 //! server sends `notifications/progress` with `progress` = seconds of
 //! output written and `total` = expected output length (when known), at
 //! most once a second.
+//!
+//! **Job records:** every executed job, successful or failed, is recorded
+//! by [`crate::jobs`]; the run result carries the job id and record paths.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -28,14 +37,19 @@ use rmcp::model::{
 };
 use rmcp::{tool, tool_handler, tool_router, ErrorData as McpError, Peer, RoleServer, ServerHandler};
 use serde::Serialize;
+use serde_json::Value;
 
 use ffdsl::effects::StreamInfo;
-use ffdsl::{MediaInfo, Pipeline, ProbeOptions, ProgressEvent, RunOptions};
+use ffdsl::{FfmpegError, MediaInfo, Pipeline, ProbeOptions, ProgressEvent, RunOptions, RunReport};
 
+use crate::filters::{self, ListFiltersRequest};
+use crate::hw::{self, HwSetting};
+use crate::jobs::{self, JobContext, JobMeta, JobRef, Journal, Outcome};
 use crate::policy::{InputSource, Policy};
 use crate::tools::{
     self, build_pipeline, describe, needs_planning, validate, validate_recipe, ContactSheetRequest,
-    ExtractAudioRequest, GifRequest, PipelineRequest, ProbeRequest, Probed, ThumbnailRequest,
+    ExtractAudioRequest, GetJobRequest, GifRequest, ListJobsRequest, PipelineRequest, ProbeRequest, Probed,
+    ReplayJobRequest, ReportFormat, ThumbnailRequest, Validated,
 };
 
 /// Minimum gap between two progress notifications.
@@ -66,6 +80,14 @@ fn source_path(src: &InputSource) -> std::path::PathBuf {
     }
 }
 
+/// `(role, path, is local)` for a job record.
+fn input_entry(role: &str, src: &InputSource) -> (String, String, bool) {
+    match src {
+        InputSource::Local(p) => (role.to_string(), p.to_string_lossy().into_owned(), true),
+        InputSource::Url(u) => (role.to_string(), u.clone(), false),
+    }
+}
+
 /// Human-readable progress line, e.g. "12.0 s of 60.0 s (20%), 2.1x".
 fn progress_message(ev: &ProgressEvent, total: Option<f64>) -> String {
     let t = ev.time_secs.unwrap_or(0.0);
@@ -79,6 +101,60 @@ fn progress_message(ev: &ProgressEvent, total: Option<f64>) -> String {
     msg
 }
 
+/// A run result plus where its record went.
+#[derive(Serialize)]
+struct RunResult {
+    #[serde(flatten)]
+    report: RunReport,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    job: Option<JobRef>,
+}
+
+/// A checked, built pipeline request.
+struct Prepared {
+    pipeline: Pipeline,
+    plan: Option<ffdsl::effects::Plan>,
+    validated: Validated,
+}
+
+/// Details of the job being run, before the pipeline exists.
+struct JobInfo {
+    tool: &'static str,
+    request: Value,
+    meta: JobMeta,
+    replay_of: Option<String>,
+    inputs: Vec<(String, String, bool)>,
+    warnings: Vec<String>,
+}
+
+impl JobInfo {
+    fn new<T: Serialize + serde::de::DeserializeOwned>(tool: &'static str, req: &T, meta: Option<&JobMeta>, replay_of: Option<String>) -> Self {
+        Self {
+            tool,
+            request: jobs::compact_request(req),
+            meta: meta.cloned().unwrap_or_default(),
+            replay_of,
+            inputs: Vec::new(),
+            warnings: Vec::new(),
+        }
+    }
+
+    fn context(self, pipeline: &Pipeline, expected_duration: Option<f64>) -> JobContext {
+        JobContext {
+            tool: self.tool,
+            request: self.request,
+            meta: self.meta,
+            replay_of: self.replay_of,
+            inputs: self.inputs,
+            outputs: pipeline.outputs().iter().map(|o| o.path().to_path_buf()).collect(),
+            warnings: self.warnings,
+            expected_duration,
+            command: pipeline.to_command_string(),
+            argv: pipeline.argv(),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct FfdslServer {
     // Read by the `#[tool_handler]`-generated `ServerHandler::call_tool`
@@ -86,22 +162,26 @@ pub struct FfdslServer {
     #[allow(dead_code)]
     tool_router: ToolRouter<Self>,
     policy: Arc<Policy>,
+    journal: Arc<Journal>,
 }
 
 impl FfdslServer {
-    async fn probe(&self, path: std::path::PathBuf) -> Step<MediaInfo> {
-        let options = ProbeOptions {
+    fn probe_options(&self) -> ProbeOptions {
+        ProbeOptions {
             timeout: self.policy.probe_timeout,
-        };
+        }
+    }
+
+    async fn probe(&self, path: std::path::PathBuf) -> Step<MediaInfo> {
         let shown = path.display().to_string();
-        ffdsl::probe_with(path, options)
+        ffdsl::probe_with(path, self.probe_options())
             .await
             .map_err(|e| tool_error(format!("could not probe {shown}: {e}")))
     }
 
     /// Validate and build a pipeline request, probing inputs if effects or
     /// extra inputs need it.
-    async fn prepare(&self, req: &PipelineRequest) -> Step<(Pipeline, Option<ffdsl::effects::Plan>)> {
+    async fn prepare(&self, req: &PipelineRequest) -> Step<Prepared> {
         let validated = validate(req, &self.policy).map_err(tool_error)?;
         let mut probed = Probed::default();
         if needs_planning(req) {
@@ -110,16 +190,23 @@ impl FfdslServer {
                 probed.infos.push(info);
             }
         }
-        build_pipeline(req, &validated, &probed).map_err(tool_error)
+        let (pipeline, plan) = build_pipeline(req, &validated, &probed).map_err(tool_error)?;
+        Ok(Prepared {
+            pipeline,
+            plan,
+            validated,
+        })
     }
 
-    /// Run `pipeline`, forwarding progress to the client if it asked for it.
+    /// Run `pipeline`, forwarding progress to the client if it asked for it,
+    /// and record the job.
     async fn execute(
         &self,
         pipeline: Pipeline,
         total: Option<f64>,
         meta: &RequestMetaObject,
         client: Peer<RoleServer>,
+        job: JobContext,
     ) -> CallToolResult {
         let options = RunOptions {
             timeout: self.policy.run_timeout,
@@ -158,7 +245,9 @@ impl FfdslServer {
         };
 
         // If the client cancels this request, the future is dropped and
-        // ffdsl kills the ffmpeg process.
+        // ffdsl kills the ffmpeg process (and no record is written).
+        let started = SystemTime::now();
+        let clock = Instant::now();
         let result = pipeline
             .run_with(options, move |ev| {
                 if let Some(tx) = &sender {
@@ -171,10 +260,57 @@ impl FfdslServer {
         if let Some(handle) = forwarder {
             let _ = handle.await;
         }
+
+        let outcome = match &result {
+            // Refused before ffmpeg started: nothing happened to record.
+            Err(e @ FfmpegError::OutputExists { .. }) => return tool_error(e.to_string()),
+            Ok(report) => Outcome {
+                started,
+                finished: SystemTime::now(),
+                elapsed_secs: report.elapsed_secs,
+                exit_code: report.exit_code,
+                last_progress: report.last_progress.clone(),
+                error: None,
+            },
+            Err(e) => Outcome {
+                started,
+                finished: SystemTime::now(),
+                elapsed_secs: clock.elapsed().as_secs_f64(),
+                exit_code: match e {
+                    FfmpegError::NonZeroExit { status, .. } => Some(*status),
+                    _ => None,
+                },
+                last_progress: None,
+                error: Some(e.to_string()),
+            },
+        };
+        let record = self.record(job, outcome).await;
+
         match result {
-            Ok(report) => json_result(&report),
-            Err(e) => tool_error(e.to_string()),
+            Ok(report) => json_result(&RunResult { report, job: record }),
+            Err(e) => {
+                let mut message = e.to_string();
+                if let Some(r) = record.as_ref().and_then(|r| r.record.as_ref()) {
+                    message.push_str(&format!("\n\nThe failed job was recorded: {r}"));
+                }
+                tool_error(message)
+            }
         }
+    }
+
+    /// Write the job record on a blocking thread (it hashes and probes).
+    async fn record(&self, job: JobContext, outcome: Outcome) -> Option<JobRef> {
+        if !self.journal.enabled() {
+            return None;
+        }
+        let journal = self.journal.clone();
+        let policy = self.policy.describe();
+        let probe = self.probe_options();
+        let recorded = tokio::task::spawn_blocking(move || journal.record(job, outcome, policy, &probe)).await;
+        Some(recorded.unwrap_or_else(|e| JobRef {
+            error: Some(format!("recording task failed: {e}")),
+            ..JobRef::default()
+        }))
     }
 
     /// Dry run or execute a recipe pipeline.
@@ -185,27 +321,164 @@ impl FfdslServer {
         total: Option<f64>,
         meta: &RequestMetaObject,
         client: Peer<RoleServer>,
+        job: JobInfo,
     ) -> CallToolResult {
         let pipeline = match pipeline {
             Ok(p) => p,
             Err(result) => return result,
         };
         if execute {
-            self.execute(pipeline, total, meta, client).await
+            let ctx = job.context(&pipeline, total);
+            self.execute(pipeline, total, meta, client, ctx).await
         } else {
             let mut preview = describe(&pipeline, None);
             preview.output_duration_secs = total;
             json_result(&preview)
         }
     }
+
+    // ------------------------------------------ tool bodies (replayable) --
+
+    async fn build_command(&self, req: PipelineRequest) -> CallToolResult {
+        match self.prepare(&req).await {
+            Ok(p) => json_result(&describe(&p.pipeline, p.plan.as_ref())),
+            Err(result) => result,
+        }
+    }
+
+    async fn run_pipeline(
+        &self,
+        req: PipelineRequest,
+        replay_of: Option<String>,
+        meta: &RequestMetaObject,
+        client: Peer<RoleServer>,
+    ) -> CallToolResult {
+        let Prepared {
+            pipeline,
+            plan,
+            validated,
+        } = match self.prepare(&req).await {
+            Ok(p) => p,
+            Err(result) => return result,
+        };
+        let total = plan.as_ref().and_then(|p| p.output_duration);
+        let mut job = JobInfo::new("ffmpeg_run", &req, req.job.as_ref(), replay_of);
+        job.inputs.push(input_entry("main", &validated.main));
+        for (i, p) in validated.append.iter().enumerate() {
+            job.inputs.push((format!("append[{i}]"), p.to_string_lossy().into_owned(), true));
+        }
+        if let Some(p) = &validated.overlay {
+            job.inputs.push(("overlay".into(), p.to_string_lossy().into_owned(), true));
+        }
+        if let Some(p) = &validated.audio_track {
+            job.inputs.push(("audio_track".into(), p.to_string_lossy().into_owned(), true));
+        }
+        job.warnings = plan.as_ref().map(|p| p.notes.clone()).unwrap_or_default();
+        let ctx = job.context(&pipeline, total);
+        self.execute(pipeline, total, meta, client, ctx).await
+    }
+
+    fn check_meta(meta: Option<&JobMeta>) -> Step<()> {
+        meta.map_or(Ok(()), JobMeta::check).map_err(tool_error)
+    }
+
+    async fn thumbnail(
+        &self,
+        req: ThumbnailRequest,
+        replay_of: Option<String>,
+        meta: &RequestMetaObject,
+        client: Peer<RoleServer>,
+    ) -> CallToolResult {
+        let mut job = JobInfo::new("ffmpeg_thumbnail", &req, req.job.as_ref(), replay_of);
+        let pipeline = async {
+            Self::check_meta(req.job.as_ref())?;
+            let (main, out) = validate_recipe(&self.policy, &req.input, &req.output).map_err(tool_error)?;
+            job.inputs.push(input_entry("main", &main));
+            let duration = self.probe(source_path(&main)).await?.duration_secs;
+            tools::thumbnail(&req, &main, &out, duration).map_err(tool_error)
+        }
+        .await;
+        self.finish_recipe(pipeline, req.execute, None, meta, client, job).await
+    }
+
+    async fn contact_sheet(
+        &self,
+        req: ContactSheetRequest,
+        replay_of: Option<String>,
+        meta: &RequestMetaObject,
+        client: Peer<RoleServer>,
+    ) -> CallToolResult {
+        let mut job = JobInfo::new("ffmpeg_contact_sheet", &req, req.job.as_ref(), replay_of);
+        let mut total = None;
+        let pipeline = async {
+            Self::check_meta(req.job.as_ref())?;
+            let (main, out) = validate_recipe(&self.policy, &req.input, &req.output).map_err(tool_error)?;
+            job.inputs.push(input_entry("main", &main));
+            let duration = self.probe(source_path(&main)).await?.duration_secs;
+            total = duration;
+            tools::contact_sheet(&req, &main, &out, duration).map_err(tool_error)
+        }
+        .await;
+        self.finish_recipe(pipeline, req.execute, total, meta, client, job).await
+    }
+
+    async fn gif(
+        &self,
+        req: GifRequest,
+        replay_of: Option<String>,
+        meta: &RequestMetaObject,
+        client: Peer<RoleServer>,
+    ) -> CallToolResult {
+        let mut job = JobInfo::new("ffmpeg_gif", &req, req.job.as_ref(), replay_of);
+        let pipeline = Self::check_meta(req.job.as_ref()).and_then(|()| {
+            validate_recipe(&self.policy, &req.input, &req.output)
+                .and_then(|(main, out)| {
+                    job.inputs.push(input_entry("main", &main));
+                    tools::gif(&req, &main, &out)
+                })
+                .map_err(tool_error)
+        });
+        let total = Some(req.length_secs.unwrap_or(5.0));
+        self.finish_recipe(pipeline, req.execute, total, meta, client, job).await
+    }
+
+    async fn extract_audio(
+        &self,
+        req: ExtractAudioRequest,
+        replay_of: Option<String>,
+        meta: &RequestMetaObject,
+        client: Peer<RoleServer>,
+    ) -> CallToolResult {
+        let mut job = JobInfo::new("ffmpeg_extract_audio", &req, req.job.as_ref(), replay_of);
+        let mut total = None;
+        let pipeline = async {
+            Self::check_meta(req.job.as_ref())?;
+            let (main, out) = validate_recipe(&self.policy, &req.input, &req.output).map_err(tool_error)?;
+            job.inputs.push(input_entry("main", &main));
+            let info = self.probe(source_path(&main)).await?;
+            if !info.stream_info().has_audio {
+                return Err(tool_error("the input has no audio stream"));
+            }
+            total = info.duration_secs;
+            tools::extract_audio(&req, &main, &out, info.audio_codec() == Some("aac")).map_err(tool_error)
+        }
+        .await;
+        self.finish_recipe(pipeline, req.execute, total, meta, client, job).await
+    }
+}
+
+/// Deserialize a replayed request for `tool`.
+fn replayed<T: serde::de::DeserializeOwned>(tool: &str, request: Value) -> Step<T> {
+    serde_json::from_value(request).map_err(|e| tool_error(format!("the changed request is not a valid {tool} request: {e}")))
 }
 
 #[tool_router]
 impl FfdslServer {
-    pub fn new(policy: Policy) -> Self {
+    pub fn new(policy: Policy, journal: Journal) -> Self {
         Self {
             tool_router: Self::tool_router(),
             policy: Arc::new(policy),
+            journal: Arc::new(journal),
         }
     }
 
@@ -232,14 +505,11 @@ impl FfdslServer {
         &self,
         Parameters(req): Parameters<PipelineRequest>,
     ) -> Result<CallToolResult, McpError> {
-        Ok(match self.prepare(&req).await {
-            Ok((pipeline, plan)) => json_result(&describe(&pipeline, plan.as_ref())),
-            Err(result) => result,
-        })
+        Ok(self.build_command(req).await)
     }
 
     #[tool(
-        description = "Build and EXECUTE an ffmpeg pipeline, writing the output file, and wait for it to finish (progress notifications are sent if the client asks for them). Takes the same arguments as ffmpeg_build_command; preview with that first. Fails without changing anything if the output exists and overwrite is false. Returns the exit code, final progress, elapsed time and exact argv.",
+        description = "Build and EXECUTE an ffmpeg pipeline, writing the output file, and wait for it to finish (progress notifications are sent if the client asks for them). Takes the same arguments as ffmpeg_build_command; preview with that first. Fails without changing anything if the output exists and overwrite is false. Returns the exit code, final progress, elapsed time, exact argv, and `job`: the id and paths of the job record (a detailed, replayable account of the run). Give `job: {label, group, notes}` to describe the step in the record.",
         annotations(read_only_hint = false, destructive_hint = true, idempotent_hint = false, open_world_hint = false)
     )]
     async fn ffmpeg_run(
@@ -248,12 +518,39 @@ impl FfdslServer {
         meta: RequestMetaObject,
         client: Peer<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
-        let (pipeline, plan) = match self.prepare(&req).await {
-            Ok(built) => built,
-            Err(result) => return Ok(result),
-        };
-        let total = plan.as_ref().and_then(|p| p.output_duration);
-        Ok(self.execute(pipeline, total, &meta, client).await)
+        Ok(self.run_pipeline(req, None, &meta, client).await)
+    }
+
+    #[tool(
+        description = "List the ffmpeg filters on this computer and whether this server allows each one in a raw filter_complex (blocked ones come with the reason). Without arguments it returns the allowed filters; pass `query` (e.g. \"blur\", \"echo\", \"transition\") to search the whole ffmpeg build, or `status: \"blocked\"` to see what is refused. GPU filters (e.g. scale_vulkan, scale_qsv) are allowed for the GPU types that pass a test run on this computer; `hardware` lists them. Use it before writing a filter_complex, or when the user asks what effects are available.",
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn ffmpeg_list_filters(
+        &self,
+        Parameters(req): Parameters<ListFiltersRequest>,
+    ) -> Result<CallToolResult, McpError> {
+        let setting = self.policy.hw.clone();
+        let output = tokio::task::spawn_blocking(move || {
+            let text = filters::ffmpeg_filters_output()?;
+            // GPU types are tested once per process (a few seconds the first time).
+            let view = filters::HwView {
+                off: setting == HwSetting::Off,
+                statuses: if setting == HwSetting::Off { Vec::new() } else { hw::detect(&setting).to_vec() },
+            };
+            Ok::<_, String>((text, view))
+        })
+        .await
+        .map_err(|e| format!("ffmpeg -filters task failed: {e}"))
+        .and_then(|r| r);
+        Ok(match output {
+            Ok((text, view)) => json_result(&filters::select(
+                filters::parse_filters(&text, &view),
+                &req,
+                self.policy.allow_filter_complex,
+                &view,
+            )),
+            Err(message) => tool_error(message),
+        })
     }
 
     #[tool(
@@ -266,13 +563,7 @@ impl FfdslServer {
         meta: RequestMetaObject,
         client: Peer<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
-        let pipeline = async {
-            let (main, out) = validate_recipe(&self.policy, &req.input, &req.output).map_err(tool_error)?;
-            let duration = self.probe(source_path(&main)).await?.duration_secs;
-            tools::thumbnail(&req, &main, &out, duration).map_err(tool_error)
-        }
-        .await;
-        Ok(self.finish_recipe(pipeline, req.execute, None, &meta, client).await)
+        Ok(self.thumbnail(req, None, &meta, client).await)
     }
 
     #[tool(
@@ -285,15 +576,7 @@ impl FfdslServer {
         meta: RequestMetaObject,
         client: Peer<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
-        let mut total = None;
-        let pipeline = async {
-            let (main, out) = validate_recipe(&self.policy, &req.input, &req.output).map_err(tool_error)?;
-            let duration = self.probe(source_path(&main)).await?.duration_secs;
-            total = duration;
-            tools::contact_sheet(&req, &main, &out, duration).map_err(tool_error)
-        }
-        .await;
-        Ok(self.finish_recipe(pipeline, req.execute, total, &meta, client).await)
+        Ok(self.contact_sheet(req, None, &meta, client).await)
     }
 
     #[tool(
@@ -306,11 +589,7 @@ impl FfdslServer {
         meta: RequestMetaObject,
         client: Peer<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
-        let pipeline = validate_recipe(&self.policy, &req.input, &req.output)
-            .and_then(|(main, out)| tools::gif(&req, &main, &out))
-            .map_err(tool_error);
-        let total = Some(req.length_secs.unwrap_or(5.0));
-        Ok(self.finish_recipe(pipeline, req.execute, total, &meta, client).await)
+        Ok(self.gif(req, None, &meta, client).await)
     }
 
     #[tool(
@@ -323,18 +602,148 @@ impl FfdslServer {
         meta: RequestMetaObject,
         client: Peer<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
-        let mut total = None;
-        let pipeline = async {
-            let (main, out) = validate_recipe(&self.policy, &req.input, &req.output).map_err(tool_error)?;
-            let info = self.probe(source_path(&main)).await?;
-            if !info.stream_info().has_audio {
-                return Err(tool_error("the input has no audio stream"));
+        Ok(self.extract_audio(req, None, &meta, client).await)
+    }
+
+    #[tool(
+        description = "List recorded jobs, newest first: id, tool, status, time, label, group, input and output files. Every executed ffmpeg_run / recipe is recorded, successful or not. Filter with `query` (id, tool, label, group or path text), `group` or `status`. Use ffmpeg_get_job for the full account of one job.",
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn ffmpeg_list_jobs(&self, Parameters(req): Parameters<ListJobsRequest>) -> Result<CallToolResult, McpError> {
+        let limit = req.limit.unwrap_or(20).clamp(1, 200);
+        Ok(match self.journal.summaries() {
+            Ok(all) => {
+                let total = all.len();
+                let jobs = jobs::filter_summaries(all, req.query.as_deref(), req.group.as_deref(), req.status, limit);
+                json_result(&serde_json::json!({ "total_recorded": total, "returned": jobs.len(), "jobs": jobs }))
             }
-            total = info.duration_secs;
-            tools::extract_audio(&req, &main, &out, info.audio_codec() == Some("aac")).map_err(tool_error)
-        }
+            Err(e) => tool_error(e),
+        })
+    }
+
+    #[tool(
+        description = "The detailed account of a recorded job: the exact request (replayable), argv, ffmpeg and server versions, timings, warnings, every input and output with size, SHA-256 and probe summary, and which earlier job each input came from. Look it up by `id` or by `output_path` (\"how was this file made?\"). `lineage: true` adds every earlier job in the chain (the whole multi-step workflow). `format: \"markdown\"` returns a readable report; with `save_to` (an absolute .md path) it is also saved.",
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn ffmpeg_get_job(&self, Parameters(req): Parameters<GetJobRequest>) -> Result<CallToolResult, McpError> {
+        let journal = self.journal.clone();
+        let policy = self.policy.clone();
+        let result = tokio::task::spawn_blocking(move || -> Result<CallToolResult, String> {
+            let record = match (&req.id, &req.output_path) {
+                (Some(id), None) => journal.load(id)?,
+                (None, Some(path)) => journal.find_by_output(path)?,
+                _ => return Err("give exactly one of `id` or `output_path`".into()),
+            };
+            let records = if req.lineage { journal.lineage(record) } else { vec![record] };
+            match req.format {
+                ReportFormat::Json => {
+                    if req.save_to.is_some() {
+                        return Err("save_to needs format \"markdown\"".into());
+                    }
+                    Ok(if records.len() == 1 {
+                        json_result(&records[0])
+                    } else {
+                        json_result(&serde_json::json!({ "steps": records }))
+                    })
+                }
+                ReportFormat::Markdown => {
+                    let md = jobs::render_markdown(&records);
+                    let mut result = CallToolResult::success(vec![ContentBlock::text(md.clone())]);
+                    if let Some(raw) = &req.save_to {
+                        let path = policy.check_report_output(raw)?;
+                        std::fs::write(&path, md).map_err(|e| format!("could not write {}: {e}", path.display()))?;
+                        result.content.push(ContentBlock::text(format!("Saved to {}", path.display())));
+                    }
+                    Ok(result)
+                }
+            }
+        })
         .await;
-        Ok(self.finish_recipe(pipeline, req.execute, total, &meta, client).await)
+        Ok(match result {
+            Ok(Ok(r)) => r,
+            Ok(Err(e)) => tool_error(e),
+            Err(e) => tool_error(format!("job lookup failed: {e}")),
+        })
+    }
+
+    #[tool(
+        description = "Repeat a recorded job, as-is or changed. `changes` is a JSON merge patch (RFC 7396) over the recorded request: give only what differs, e.g. a new `input` and `output` to apply the same effects to another file, or {\"effects\": {\"speed\": 2}}; `null` removes a field. `overwrite` resets to false unless `changes` sets it. Dry run unless execute=true: first call without execute and show the command, then repeat with execute=true. The new job's record links back via `replay_of`.",
+        annotations(read_only_hint = false, destructive_hint = true, idempotent_hint = false, open_world_hint = false)
+    )]
+    async fn ffmpeg_replay_job(
+        &self,
+        Parameters(req): Parameters<ReplayJobRequest>,
+        meta: RequestMetaObject,
+        client: Peer<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let journal = self.journal.clone();
+        let id = req.id.clone();
+        let record = match tokio::task::spawn_blocking(move || journal.load(&id)).await {
+            Ok(Ok(r)) => r,
+            Ok(Err(e)) => return Ok(tool_error(e)),
+            Err(e) => return Ok(tool_error(format!("job lookup failed: {e}"))),
+        };
+
+        let mut request = record.request.clone();
+        if let Value::Object(map) = &mut request {
+            map.insert("overwrite".into(), Value::Bool(false));
+            map.remove("execute");
+            map.remove("job");
+        }
+        if let Some(changes) = &req.changes {
+            if !changes.is_object() {
+                return Ok(tool_error("changes must be a JSON object (a merge patch over the recorded request)"));
+            }
+            jobs::merge_patch(&mut request, changes);
+        }
+        let job_meta = req.job.clone().unwrap_or_else(|| record.job.clone());
+        if !job_meta.is_empty() {
+            request["job"] = serde_json::to_value(&job_meta).unwrap_or(Value::Null);
+        }
+        let shown = {
+            let mut r = request.clone();
+            if let Value::Object(map) = &mut r {
+                map.remove("job");
+            }
+            jobs::compact(&mut r, false);
+            serde_json::to_string_pretty(&r).unwrap_or_default()
+        };
+
+        let replay_of = Some(record.id.clone());
+        let execute = req.execute;
+        let tool = record.tool.as_str();
+        let mut result = match tool {
+            "ffmpeg_run" => match replayed::<PipelineRequest>(tool, request) {
+                Ok(r) if execute => self.run_pipeline(r, replay_of, &meta, client).await,
+                Ok(r) => self.build_command(r).await,
+                Err(e) => e,
+            },
+            "ffmpeg_thumbnail" => match replayed::<ThumbnailRequest>(tool, request) {
+                Ok(r) => self.thumbnail(ThumbnailRequest { execute, ..r }, replay_of, &meta, client).await,
+                Err(e) => e,
+            },
+            "ffmpeg_contact_sheet" => match replayed::<ContactSheetRequest>(tool, request) {
+                Ok(r) => self.contact_sheet(ContactSheetRequest { execute, ..r }, replay_of, &meta, client).await,
+                Err(e) => e,
+            },
+            "ffmpeg_gif" => match replayed::<GifRequest>(tool, request) {
+                Ok(r) => self.gif(GifRequest { execute, ..r }, replay_of, &meta, client).await,
+                Err(e) => e,
+            },
+            "ffmpeg_extract_audio" => match replayed::<ExtractAudioRequest>(tool, request) {
+                Ok(r) => self.extract_audio(ExtractAudioRequest { execute, ..r }, replay_of, &meta, client).await,
+                Err(e) => e,
+            },
+            other => tool_error(format!("job {} was made by {other}, which can't be replayed", record.id)),
+        };
+        let note = format!(
+            "{} job {} ({}) with this request:\n{shown}",
+            if execute { "Replayed" } else { "Dry run of replaying" },
+            record.id,
+            record.tool
+        );
+        result.content.insert(0, ContentBlock::text(note));
+        Ok(result)
     }
 }
 
@@ -348,8 +757,14 @@ impl ServerHandler for FfdslServer {
              ffmpeg_run to execute. Prefer the named `effects` (fit, fades, speed, colour, look, text, \
              audio loudness, ...) and `append`/`overlay`/`audio_track` over raw filter_complex. \
              The recipe tools (ffmpeg_thumbnail, ffmpeg_contact_sheet, ffmpeg_gif, ffmpeg_extract_audio) \
-             are dry runs unless execute=true. Use absolute paths. Server policy: {}.",
-            self.policy.describe()
+             are dry runs unless execute=true. ffmpeg_list_filters shows which ffmpeg filters exist \
+             and which filter_complex may use, including GPU filters for the GPU types that work here \
+             (wrap them in hwupload ... hwdownload; the server sets up the device). Every executed job is recorded with its exact request, \
+             argv, versions and file hashes: pass `job: {{label, group}}` to name steps of one piece of \
+             work; ffmpeg_list_jobs / ffmpeg_get_job (lineage, markdown) report what was done; \
+             ffmpeg_replay_job repeats a job, optionally changed. Use absolute paths. Server policy: {}; {}.",
+            self.policy.describe(),
+            self.journal.settings.describe()
         ));
         config
     }

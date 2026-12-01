@@ -14,6 +14,10 @@ local, single-user use (e.g. from Claude Desktop).
 | `ffmpeg_contact_sheet` | A grid of frames across the whole video (default 4×4, 320 px tiles). | destructive* |
 | `ffmpeg_gif` | A looping GIF with an optimised palette (default 5 s, 480 px, 12 fps; max 30 s). | destructive* |
 | `ffmpeg_extract_audio` | The audio track as .mp3/.m4a/.aac/.wav/.flac/.opus/.ogg (AAC → .m4a is copied, not re-encoded). | destructive* |
+| `ffmpeg_list_filters` | The installed ffmpeg's filters, each marked allowed or blocked for `filter_complex` (with the reason). Search with `query`; `status` picks allowed/blocked/all. | read-only |
+| `ffmpeg_list_jobs` | Recorded jobs, newest first; filter by `query`, `group`, `status`. | read-only |
+| `ffmpeg_get_job` | The full record of a job, by `id` or by `output_path`; `lineage: true` adds every earlier job its inputs came from; `format: "markdown"` gives a readable report, saved with `save_to` (a new `.md` in an allowed folder). | writes only `save_to` |
+| `ffmpeg_replay_job` | Repeat a recorded job, as-is or changed by a JSON merge patch (`changes`). Dry run unless `execute: true`. | destructive* |
 
 \* The recipe tools are **dry runs unless `execute: true`**: without it they
 return the same preview as `ffmpeg_build_command`. They share `input`,
@@ -31,6 +35,61 @@ If the client sends a `progressToken` with `ffmpeg_run` (or a recipe with
 second: `progress` = seconds of output written, `total` = the expected
 output length when known, and a message such as `"12.0 s of 60.0 s (20%),
 2.1x"`. Cancelling the request kills ffmpeg.
+
+### Job records
+
+Every job that actually runs (`ffmpeg_run`, a recipe with `execute: true`,
+`ffmpeg_replay_job` with `execute: true`) is recorded, whether it succeeds
+or fails. Dry runs and refusals before ffmpeg starts (existing output,
+policy errors) are not. The run result gains a `job` object with the `id`,
+the `record` path, the `sidecar` path and `derived_from` links.
+
+A record (`schema: "ffdsl.job/1"`) holds:
+
+| Part | Contents |
+|---|---|
+| `request` | The tool arguments, with unset fields left out. Pass them back to the same tool, or to `ffmpeg_replay_job`, to repeat the job. |
+| `command`, `argv` | Exactly what ran (no shell). |
+| `software`, `policy` | ffdsl-mcp version, first line of `ffmpeg -version`, OS/arch, and the policy in force. |
+| `started_at`, `finished_at`, `elapsed_secs`, `status`, `exit_code`, `error`, `last_progress` | How it went. |
+| `expected_output_duration_secs`, `warnings` | What the planner predicted and noted. |
+| `inputs`, `outputs` | Each file's role, path, size, modification time, SHA-256 and ffprobe summary. |
+| `inputs[].derived_from_job` | The earlier job whose output this input is (matched by SHA-256). |
+| `job` | The caller's `label`, `group` and `notes`. |
+| `replay_of` | The job this one repeated. |
+
+This follows established provenance practice: store the **exact,
+replayable request** and the argv; record **tool versions and
+environment**; identify files by **content hash** so a reader can check a
+file is still the one used; and link outputs to inputs as a **lineage
+graph**, the idea behind C2PA ingredients and W3C PROV `wasDerivedFrom`.
+Following the links from a final video rebuilds the whole workflow (for
+example, eight segment jobs and the join).
+
+**Storage.** One `<id>.json` per job (ids are UUID v7, so they sort by
+time) plus an append-only `index.jsonl` in the journal folder, written
+atomically. Unless sidecars are off, `<output>.ffdsl.json` is also written
+next to a successful output, so the account travels with the file.
+Recording never fails the job; problems show up in `job.error`.
+
+**Reuse.** In `ffmpeg_replay_job`, `changes` is an RFC 7396 merge patch
+over the recorded request: `{"input": "D:\\b.mp4", "output":
+"D:\\b_out.mp4"}` applies the same effects to another file, and
+`{"effects": {"speed": null}}` drops one effect. `overwrite` resets to
+false unless the patch sets it. Label steps with `job: {"label": "...",
+"group": "..."}` on any executing tool; `ffmpeg_get_job` with
+`lineage: true, format: "markdown"` then gives a step-by-step report with
+the request for each step.
+
+| Variable | Default | Effect |
+|---|---|---|
+| `FFDSL_JOURNAL` | on | `0` turns job records off. |
+| `FFDSL_JOURNAL_DIR` | `%LOCALAPPDATA%\ffdsl\jobs` (Windows), else `$XDG_DATA_HOME/ffdsl/jobs` or `~/.local/share/ffdsl/jobs` | Where records and the index go (absolute). |
+| `FFDSL_SIDECARS` | on | `0` stops writing `<output>.ffdsl.json`. |
+| `FFDSL_HASH_MAX_MB` | 4096 | Larger files are recorded without a SHA-256; `0` never hashes. |
+
+Records contain file paths and any text from the request (titles,
+notes), so treat the journal folder as private.
 
 ### Request shape (`ffmpeg_build_command`, `ffmpeg_run`)
 
@@ -56,6 +115,7 @@ output length when known, and a message such as `"12.0 s of 60.0 s (20%),
 | `filter_complex` | string? | only if enabled; allowlisted filters only; not with `effects`/`append`/`overlay`/`audio_track` |
 | `map` | string[] | e.g. `["[v]", "0:a"]`, only with `filter_complex` |
 | `overwrite` | bool | default `false`: an existing output makes the run fail and nothing is changed |
+| `job` | object | Optional `label`, `group`, `notes` stored in the job record; no effect on ffmpeg |
 
 Short option values (codecs, presets, bitrates, …) must be 1–64 characters
 of letters, digits and `. _ : + / -`.
@@ -148,9 +208,10 @@ rely on the model following the tool descriptions.
 |---|---|---|
 | `FFDSL_ALLOWED_DIRS` | unset (any folder) | Folder list (`;`-separated on Windows). All inputs and outputs must be inside these. **Recommended.** |
 | `FFDSL_ALLOW_URLS` | `0` | `1` allows URL inputs. Outputs are always local. |
-| `FFDSL_ALLOW_FILTER_COMPLEX` | `0` | `1` allows `filter_complex`, limited to 97 stream-only filters (`ALLOWED_FILTERS` in `src/policy.rs`). Filters that read or write files or load plugins, such as `movie`, `metadata`, `subtitles` and `ladspa`, are never allowed. |
+| `FFDSL_ALLOW_FILTER_COMPLEX` | `0` | `1` allows `filter_complex`, limited to 99 stream-only filters (`ALLOWED_FILTERS` in `src/policy.rs`). Filters that read or write files or load plugins, such as `movie`, `metadata`, `subtitles` and `ladspa`, are never allowed. |
 | `FFDSL_RUN_TIMEOUT_SECS` | `3600` | `0` = no limit |
 | `FFDSL_PROBE_TIMEOUT_SECS` | `30` | `0` = no limit |
+| `FFDSL_HW_FILTERS` | `auto` | GPU filters in `filter_complex` (see below). `auto`: every GPU type that passes a test run on this computer; `off`: none; or a list such as `vulkan,qsv` (each still tested). |
 
 An invalid value stops the server at startup with a message. The active
 policy is logged to stderr and included in the server's `instructions`, so
@@ -161,6 +222,47 @@ crafted HLS playlist that references other local files (ffmpeg detects
 playlists by content, not extension). Setting `FFDSL_ALLOWED_DIRS` limits
 what the tools can be pointed at directly. If you process untrusted
 downloads, keep them in a separate folder from anything sensitive.
+
+### GPU filters
+
+ffmpeg builds include filters for several GPU APIs (`scale_vulkan`,
+`scale_qsv`, `avgblur_opencl`, `scale_cuda`, …), but only some work on a
+given computer. Instead of blocking them all, the server tests each GPU
+type once (in the background at startup) by running a tiny real graph,
+`hwupload` → a filter of that type → `hwdownload`, with the same device
+setup it uses for requests. The filters of every type that passes are
+allowed in `filter_complex`; the rest are refused with the reason, e.g.
+`needs cuda GPU support, which didn't pass the test run on this computer`.
+`ffmpeg_list_filters` reports each type's result under `hardware`.
+
+| GPU type | Filters | Device |
+|---|---|---|
+| `vulkan` | `*_vulkan` | any vendor |
+| `opencl` | `*_opencl` | any vendor |
+| `qsv` | `*_qsv` | Intel |
+| `d3d11`, `d3d12` | `*_d3d11`, `*_d3d12` | Windows |
+| `cuda` | `*_cuda`, `*_npp`, `hwupload_cuda` | NVIDIA |
+| `amf` | `*_amf` | AMD |
+| `vaapi` | `*_vaapi` | Linux |
+| `videotoolbox` | `*_videotoolbox`, `*_vt` | Apple |
+
+Write the graph with `hwupload`/`hwdownload` around the GPU filters, one
+GPU type per graph:
+
+```text
+[0:v]format=nv12,hwupload,scale_vulkan=w=1920:h=1080,hwdownload,format=nv12[v]
+```
+
+The server adds `-init_hw_device <type>=ffdsl_hw -filter_hw_device ffdsl_hw`
+so `hwupload` has a device. Tested on an Intel Arc 140V (ffmpeg 9.1):
+Vulkan, OpenCL, QSV and D3D12 pass. D3D11 fails, because `scale_d3d11`
+only accepts frames from hardware decoding. CUDA and AMF fail because there
+is no NVIDIA/AMD GPU. Restart the server after installing a GPU driver.
+
+Never allowed, whatever the hardware: `program_opencl`, `openclsrc` and
+`xfade_opencl` (run OpenCL kernels loaded from files), `libplacebo`
+(loads shaders/LUTs from files), and GPU source filters (`color_vulkan`,
+`vsrc_amf`).
 
 ## Connecting from Claude Desktop
 

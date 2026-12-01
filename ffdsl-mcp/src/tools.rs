@@ -20,6 +20,8 @@ use ffdsl::{Input, Output, Pipeline};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::hw::{self, HwFamily};
+use crate::jobs::{JobMeta, JobStatus};
 use crate::policy::{check_crf, check_distinct, check_token, InputSource, Policy};
 
 /// Image extensions accepted for `overlay.path`.
@@ -106,6 +108,10 @@ pub struct PipelineRequest {
     /// anything.
     #[serde(default)]
     pub overwrite: bool,
+    /// Optional label, group and notes stored in this job's record (see
+    /// ffmpeg_list_jobs / ffmpeg_get_job). Doesn't change what ffmpeg does.
+    #[serde(default)]
+    pub job: Option<JobMeta>,
 }
 
 /// Parameters for `ffmpeg_probe`.
@@ -137,6 +143,10 @@ pub struct ThumbnailRequest {
     /// command is returned (a dry run), so show it to the user first.
     #[serde(default)]
     pub execute: bool,
+    /// Optional label, group and notes stored in this job's record (see
+    /// ffmpeg_list_jobs / ffmpeg_get_job). Doesn't change what ffmpeg does.
+    #[serde(default)]
+    pub job: Option<JobMeta>,
 }
 
 /// Parameters for `ffmpeg_contact_sheet`.
@@ -162,6 +172,10 @@ pub struct ContactSheetRequest {
     /// command is returned (a dry run), so show it to the user first.
     #[serde(default)]
     pub execute: bool,
+    /// Optional label, group and notes stored in this job's record (see
+    /// ffmpeg_list_jobs / ffmpeg_get_job). Doesn't change what ffmpeg does.
+    #[serde(default)]
+    pub job: Option<JobMeta>,
 }
 
 /// Parameters for `ffmpeg_gif`.
@@ -190,6 +204,10 @@ pub struct GifRequest {
     /// command is returned (a dry run), so show it to the user first.
     #[serde(default)]
     pub execute: bool,
+    /// Optional label, group and notes stored in this job's record (see
+    /// ffmpeg_list_jobs / ffmpeg_get_job). Doesn't change what ffmpeg does.
+    #[serde(default)]
+    pub job: Option<JobMeta>,
 }
 
 /// Parameters for `ffmpeg_extract_audio`.
@@ -211,6 +229,84 @@ pub struct ExtractAudioRequest {
     /// command is returned (a dry run), so show it to the user first.
     #[serde(default)]
     pub execute: bool,
+    /// Optional label, group and notes stored in this job's record (see
+    /// ffmpeg_list_jobs / ffmpeg_get_job). Doesn't change what ffmpeg does.
+    #[serde(default)]
+    pub job: Option<JobMeta>,
+}
+
+/// Parameters for `ffmpeg_list_jobs`.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
+pub struct ListJobsRequest {
+    /// Only jobs whose id, tool, label, group or file paths contain this
+    /// text (case-insensitive).
+    #[serde(default)]
+    pub query: Option<String>,
+    /// Only jobs in this group (exact match).
+    #[serde(default)]
+    pub group: Option<String>,
+    /// Only `succeeded` or `failed` jobs.
+    #[serde(default)]
+    pub status: Option<JobStatus>,
+    /// Most jobs to return, newest first (1-200). Default 20.
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+
+/// Report format for `ffmpeg_get_job`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReportFormat {
+    /// The full records as JSON.
+    #[default]
+    Json,
+    /// A readable Markdown account with the request to repeat each step.
+    Markdown,
+}
+
+/// Parameters for `ffmpeg_get_job`.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
+pub struct GetJobRequest {
+    /// The job id (from a run result or ffmpeg_list_jobs). Give this or
+    /// `output_path`.
+    #[serde(default)]
+    pub id: Option<String>,
+    /// Absolute path of a file a job wrote: finds the newest job that wrote
+    /// it ("how was this made?").
+    #[serde(default)]
+    pub output_path: Option<String>,
+    /// Also return every earlier job this one's inputs came from, oldest
+    /// first: the whole multi-step workflow. Default false.
+    #[serde(default)]
+    pub lineage: bool,
+    /// `json` (default) or `markdown`.
+    #[serde(default)]
+    pub format: ReportFormat,
+    /// With `markdown`: also save the report to this absolute path (.md),
+    /// inside the allowed folders. Default: not saved.
+    #[serde(default)]
+    pub save_to: Option<String>,
+}
+
+/// Parameters for `ffmpeg_replay_job`.
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+pub struct ReplayJobRequest {
+    /// The job to repeat.
+    pub id: String,
+    /// JSON merge patch (RFC 7396) applied to the recorded request before
+    /// it runs: give only what should differ, e.g. {"input": "D:\other.mp4",
+    /// "output": "D:\other_out.mp4"} or {"effects": {"speed": 2}}. `null`
+    /// removes a field. `overwrite` resets to false unless set here.
+    #[serde(default)]
+    pub changes: Option<serde_json::Value>,
+    /// Run it. Default false: return the command it would run (a dry run),
+    /// so show it to the user first.
+    #[serde(default)]
+    pub execute: bool,
+    /// Label, group and notes for the new job's record. Default: the
+    /// original's.
+    #[serde(default)]
+    pub job: Option<JobMeta>,
 }
 
 /// Result of `ffmpeg_build_command`.
@@ -243,6 +339,9 @@ pub struct Validated {
     pub audio_track: Option<PathBuf>,
     /// The output path.
     pub output: PathBuf,
+    /// GPU family a raw `filter_complex` uses; its device is set up in
+    /// [`build_pipeline`].
+    pub hw: Option<HwFamily>,
 }
 
 impl Validated {
@@ -304,6 +403,9 @@ fn local(path: &Path) -> Input {
 pub fn validate(req: &PipelineRequest, policy: &Policy) -> Result<Validated, String> {
     let main = policy.check_input(&req.input)?;
     let output = policy.check_output(&req.output)?;
+    if let Some(meta) = &req.job {
+        meta.check()?;
+    }
 
     if req.append.len() > MAX_APPEND {
         return Err(format!("append: at most {MAX_APPEND} clips"));
@@ -371,6 +473,7 @@ pub fn validate(req: &PipelineRequest, policy: &Policy) -> Result<Validated, Str
     }
 
     let planning = needs_planning(req);
+    let mut hw = None;
     if let Some(graph) = &req.filter_complex {
         if planning {
             return Err(
@@ -378,7 +481,7 @@ pub fn validate(req: &PipelineRequest, policy: &Policy) -> Result<Validated, Str
                     .into(),
             );
         }
-        policy.check_filter_complex(graph)?;
+        hw = policy.check_filter_complex(graph)?;
     } else if !req.map.is_empty() {
         return Err("map is only used together with filter_complex".into());
     }
@@ -392,6 +495,7 @@ pub fn validate(req: &PipelineRequest, policy: &Policy) -> Result<Validated, Str
         overlay,
         audio_track,
         output,
+        hw,
     })
 }
 
@@ -464,6 +568,12 @@ pub fn build_pipeline(req: &PipelineRequest, v: &Validated, probed: &Probed) -> 
     } else {
         if let Some(graph) = &req.filter_complex {
             output = output.filter_complex(graph.clone());
+        }
+        // GPU filters: create the device that hwupload/hwdownload use.
+        if let Some(family) = v.hw {
+            for (flag, value) in hw::device_args(family) {
+                pipeline = pipeline.global_arg(flag, value);
+            }
         }
         for selector in &req.map {
             output = output.map(selector.clone());
@@ -753,4 +863,58 @@ mod tests {
         assert_eq!(parse_time("00:01:30.5"), Some(90.5));
         assert_eq!(parse_time("x"), None);
     }
+
+    /// Real GPU runs, through validate → build_pipeline → ffmpeg, for every
+    /// GPU type that passes the test run here. Passes trivially without one.
+    #[test]
+    fn gpu_graphs_run_on_this_computer() {
+        use crate::hw::HwSetting;
+        let families = hw::available(&HwSetting::Auto);
+        let dir = std::env::temp_dir().join(format!("ffdsl-tools-gpu-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let input = dir.join("in.mp4");
+        if !families.is_empty() {
+            let made = std::process::Command::new(ffdsl::FFMPEG)
+                .args(["-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:d=1", "-c:v", "mpeg4"])
+                .arg(&input)
+                .status()
+                .unwrap();
+            assert!(made.success());
+        }
+        let policy = Policy {
+            allow_filter_complex: true,
+            ..Policy::default()
+        };
+        for family in families {
+            let filter = match family {
+                HwFamily::Vulkan => "scale_vulkan=w=320:h=180",
+                HwFamily::OpenCl => "avgblur_opencl",
+                HwFamily::Qsv => "scale_qsv=w=320:h=180",
+                HwFamily::D3d12 => "scale_d3d12=w=320:h=180",
+                HwFamily::Cuda => "scale_cuda=w=320:h=180",
+                HwFamily::Vaapi => "scale_vaapi=w=320:h=180",
+                _ => continue,
+            };
+            let out = dir.join(format!("out-{}.mp4", family.name()));
+            let req: PipelineRequest = serde_json::from_value(serde_json::json!({
+                "input": s(&input), "output": s(&out), "overwrite": true, "video_codec": "mpeg4",
+                "filter_complex": format!("[0:v]format=nv12,hwupload,{filter},hwdownload,format=nv12[v]"),
+                "map": ["[v]"],
+            }))
+            .unwrap();
+            let v = validate(&req, &policy).unwrap();
+            assert_eq!(v.hw, Some(family));
+            let (pipeline, _) = build_pipeline(&req, &v, &Probed::default()).unwrap();
+            let argv = pipeline.argv();
+            let pos = |a: &str| argv.iter().position(|x| x == a).unwrap();
+            assert!(pos("-init_hw_device") < pos("-i") && pos("-filter_hw_device") < pos("-i"));
+            pipeline
+                .run_blocking(&ffdsl::RunOptions::default(), |_| {})
+                .unwrap_or_else(|e| panic!("{}: {e}", family.name()));
+            assert!(std::fs::metadata(&out).unwrap().len() > 0, "{}", family.name());
+            eprintln!("GPU graph ran on {}", family.name());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
 }

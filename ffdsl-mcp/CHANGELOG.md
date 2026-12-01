@@ -4,6 +4,71 @@ All notable changes to `ffdsl-mcp` are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/); versioning follows
 [SemVer](https://semver.org/), independent of `ffdsl`'s version.
 
+## [0.5.0] - 2026-12-01
+
+### Added
+- GPU filters in `filter_complex`, allowed per GPU type when that type
+  passes a test run on this computer (instead of being blocked as "not
+  reviewed"). Each type (Vulkan, OpenCL, QSV, D3D11, D3D12, CUDA, AMF,
+  VA-API, VideoToolbox) is tested once, in the background at startup, by
+  running `hwupload` → one of its filters → `hwdownload` with the same
+  device setup used for requests. Graphs using a GPU type get
+  `-init_hw_device <type>=ffdsl_hw -filter_hw_device ffdsl_hw` added; one
+  GPU type per graph; `hwupload`/`hwdownload`/`hwmap` are allowed alongside
+  a GPU filter. `ffmpeg_list_filters` marks GPU filters accordingly and
+  reports each type's test result (`hardware`). New setting
+  `FFDSL_HW_FILTERS` (`auto` default, `off`, or a list like `vulkan,qsv`).
+  Never allowed: `program_opencl`, `openclsrc`, `xfade_opencl`,
+  `libplacebo` (load GPU code from files) and GPU source filters.
+- `latticepal` (per-frame palette for RGB→PAL8, useful for GIFs) and
+  `gainmap` (HDR gain map from a base/alternate pair; both inputs need a
+  tagged transfer, e.g. bt709 and smpte2084) on the software allowlist
+  (ffmpeg 9.1+; 99 filters now). Both checked in real 9.1 graphs.
+
+### Changed
+- Verified against ffmpeg 9.1 "Gauss" (gyan.dev full build, Windows): every
+  test passes, every allowlisted and planner filter is still present, and
+  nothing was removed. Of 9.1's other new filters, the GPU ones follow the
+  rule above, `lcevc` stays unreviewed, and `ocio` is reported as "reads or
+  writes files" because its `config`/`filetransform` options name files.
+- `ffmpeg_list_filters`' blocked reasons are now strings (GPU reasons name
+  the GPU type).
+
+## [0.4.0] - 2026-09-24
+
+Installed and used from 2026-09-24 but first committed together with 0.5.0
+(no separate tag).
+
+### Added
+- Job records: every executed job (successful or failed) is recorded
+  with its replayable request, argv, ffmpeg/server versions, platform,
+  policy, timings, planner warnings, and each input/output's size,
+  modification time, SHA-256 and ffprobe summary. An input whose hash
+  matches an earlier job's output links to it (`derived_from_job`), so a
+  multi-step workflow can be rebuilt. Stored as `<id>.json` (UUID v7) plus
+  an append-only `index.jsonl` in the journal folder, and a
+  `<output>.ffdsl.json` sidecar next to each successful output. Run
+  results gain a `job` object. Settings: `FFDSL_JOURNAL`,
+  `FFDSL_JOURNAL_DIR`, `FFDSL_SIDECARS`, `FFDSL_HASH_MAX_MB`.
+- Optional `job: {label, group, notes}` on `ffmpeg_build_command`,
+  `ffmpeg_run` and the recipe tools, stored in the record.
+- `ffmpeg_list_jobs` (read-only): recorded jobs, filtered by text, group
+  or status.
+- `ffmpeg_get_job`: one record by id or output path; `lineage` adds its
+  ancestors; `format: "markdown"` renders a step-by-step report that
+  `save_to` can save as a new `.md` inside the allowed folders.
+- `ffmpeg_replay_job`: repeat a recorded job, changed by an RFC 7396
+  merge patch; dry run unless `execute: true`; `overwrite` resets to
+  false; the new record links back with `replay_of`.
+- `ffmpeg_list_filters` (read-only): runs `ffmpeg -filters` and marks each
+  filter allowed or blocked for `filter_complex`, with the reason for blocked
+  ones (reads/writes files, loads native plugins, network, source/sink, or
+  not reviewed yet). Defaults to the allowed list; `query` searches names and
+  descriptions across the whole build; `status` picks allowed/blocked/all.
+
+### Changed
+- New dependencies: `chrono`, `uuid` (v7) and `sha2`.
+
 ## [0.3.0] - 2026-09-24
 
 ### Added
