@@ -15,10 +15,15 @@
 //! - `ffmpeg_list_jobs`, `ffmpeg_get_job`, `ffmpeg_replay_job`: the job
 //!   records every executed job leaves (see `jobs.rs`), and repeating a job.
 //!
+//! - `ffmpeg_components`, `ffmpeg_transcribe`, `ffmpeg_compare_quality`:
+//!   optional components (see `components.rs`), installed with
+//!   `ffdsl-mcp install <component>` and turned on with `FFDSL_ENABLE_*`.
+//!
 //! What the tools may touch is controlled by environment variables; see
 //! `policy.rs` and the README. stdout carries the MCP protocol, so all
 //! logging goes to stderr.
 
+mod components;
 mod filters;
 mod hw;
 mod jobs;
@@ -32,6 +37,13 @@ use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    // `ffdsl-mcp install …`, `components`, `help`: command-line use, not
+    // the MCP server.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = components::cli(&args) {
+        std::process::exit(code);
+    }
+
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))

@@ -4,6 +4,39 @@ All notable changes to `ffdsl-mcp` are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/); versioning follows
 [SemVer](https://semver.org/), independent of `ffdsl`'s version.
 
+## [0.6.0] - 2026-12-01
+
+### Added
+- Optional components, off by default, each with an `FFDSL_ENABLE_*`
+  setting: `stabilise`, `rubberband`, `libplacebo`, `vmaf` (built into
+  ffmpeg), `lensfun`, `whisper`, `frei0r`, `ladspa`, `avisynth`,
+  `vapoursynth`. A component is usable only when enabled, compiled into
+  ffmpeg and installed (`components.rs`).
+- Command line: `ffdsl-mcp install <component> [model]` downloads over
+  HTTPS and checks SHA-256 hashes pinned in the code (frei0r 3.7.1, whisper
+  models + Silero voice-activity model); lensfun's nightly database has no
+  published hash, so its hash is recorded. AviSynth+/VapourSynth install via
+  winget. `ffdsl-mcp components` shows each component's state;
+  `ffdsl-mcp help`.
+- Settings `FFDSL_COMPONENTS_DIR` (default `%LOCALAPPDATA%\ffdsl\components`)
+  and `FFDSL_WHISPER_MODEL` (default `base`).
+- Effects `stabilise`, `lens_correction`, `hdr_to_sdr`, `video_plugins`,
+  `audio.pitch_semitones`, `audio.plugins` (see ffdsl 0.4.0); the server
+  supplies the database, plugin folders (`FREI0R_PATH`/`LADSPA_PATH` for the
+  ffmpeg process), Vulkan device and work files, and runs the stabilise
+  analysis pass first (shown as `pre_commands` in previews).
+- Tools `ffmpeg_components` (read-only status), `ffmpeg_transcribe`
+  (whisper → `.srt`/`.txt`/`.json`, dry run unless `execute`, replayable)
+  and `ffmpeg_compare_quality` (VMAF, PSNR, SSIM via libvmaf).
+- `.avs`/`.vpy` script inputs when their component is enabled and the
+  runtime opens a test script.
+- End-to-end test of every installed component on the real machine
+  (stabilise, rubberband, libplacebo, lensfun, frei0r, VMAF, whisper with a
+  synthesised sentence).
+
+### Changed
+- Depends on ffdsl 0.4.0. Previews gain `pre_commands` and `env`.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added

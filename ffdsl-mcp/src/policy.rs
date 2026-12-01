@@ -25,6 +25,7 @@
 //! | `FFDSL_ALLOW_FILTER_COMPLEX` | off | Allow the raw `filter_complex` field, limited to the filters in [`ALLOWED_FILTERS`]. |
 //! | `FFDSL_RUN_TIMEOUT_SECS` | 3600 | Kill `ffmpeg_run` after this long (`0` = no limit). |
 //! | `FFDSL_PROBE_TIMEOUT_SECS` | 30 | Kill `ffmpeg_probe` after this long (`0` = no limit). |
+//! | `FFDSL_ENABLE_<COMPONENT>` | off | Optional components (stabilise, rubberband, libplacebo, vmaf, lensfun, whisper, frei0r, ladspa, avisynth, vapoursynth); see `components.rs`. `.avs`/`.vpy` script inputs are accepted only with `FFDSL_ENABLE_AVISYNTH`/`FFDSL_ENABLE_VAPOURSYNTH`. |
 //! | `FFDSL_HW_FILTERS` | `auto` | GPU filters in `filter_complex`: `auto` allows every GPU type that passes a test run on this computer, `off` none, or a list such as `vulkan,qsv` (each still tested). See `hw.rs`. |
 //!
 //! Depends only on `ffdsl` and `hw.rs`, so it can be tested on its own.
@@ -35,6 +36,7 @@ use std::time::Duration;
 
 use ffdsl::is_local_path;
 
+use crate::components::{self, Component, ComponentSettings};
 use crate::hw::{self, HwFamily, HwSetting};
 
 /// File extensions accepted for inputs and outputs (compared
@@ -105,6 +107,8 @@ pub struct Policy {
     /// Which GPU filter families `filter_complex` may use (when they pass
     /// a test run).
     pub hw: HwSetting,
+    /// Optional components (`FFDSL_ENABLE_*`).
+    pub components: ComponentSettings,
 }
 
 impl Default for Policy {
@@ -116,6 +120,7 @@ impl Default for Policy {
             run_timeout: Some(Duration::from_secs(3600)),
             probe_timeout: Some(Duration::from_secs(30)),
             hw: HwSetting::Auto,
+            components: ComponentSettings::default(),
         }
     }
 }
@@ -145,6 +150,15 @@ fn extension_ok(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| MEDIA_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// The script component for `.avs`/`.vpy` inputs.
+fn script_component(path: &Path) -> Option<Component> {
+    match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "avs" => Some(Component::Avisynth),
+        "vpy" => Some(Component::Vapoursynth),
+        _ => None,
+    }
 }
 
 fn extension_hint() -> String {
@@ -198,6 +212,7 @@ impl Policy {
         if let Some(v) = get("FFDSL_HW_FILTERS") {
             policy.hw = HwSetting::parse(&v.to_string_lossy())?;
         }
+        policy.components = ComponentSettings::from_lookup(&get)?;
         Ok(policy)
     }
 
@@ -216,10 +231,11 @@ impl Policy {
         let secs = |t: Option<Duration>| t.map_or("none".to_string(), |d| format!("{}s", d.as_secs()));
         format!(
             "paths: absolute, media extensions only, inside {dirs}; URL inputs: {}; filter_complex: {}; \
-             hardware filters: {}; run timeout: {}; probe timeout: {}",
+             hardware filters: {}; {}; run timeout: {}; probe timeout: {}",
             if self.allow_urls { "allowed" } else { "disabled" },
             if self.allow_filter_complex { "allowed (allowlisted filters)" } else { "disabled" },
             self.hw.describe(),
+            self.components.describe(),
             secs(self.run_timeout),
             secs(self.probe_timeout),
         )
@@ -280,7 +296,9 @@ impl Policy {
         if !path.is_absolute() {
             return Err(format!("input {raw:?} must be an absolute path"));
         }
-        if !extension_ok(path) {
+        if let Some(c) = script_component(path) {
+            self.check_script(raw, c)?;
+        } else if !extension_ok(path) {
             return Err(format!("input {raw:?} must have {}", extension_hint()));
         }
         let canonical = path
@@ -301,6 +319,16 @@ impl Policy {
     ///
     /// A message explaining what's wrong, suitable for the model.
     pub fn check_output(&self, raw: &str) -> Result<PathBuf, String> {
+        self.check_output_ext(raw, None)
+    }
+
+    /// [`Policy::check_output`] for a tool with its own output types (e.g.
+    /// transcripts: `.srt`, `.txt`, `.json`) instead of media extensions.
+    ///
+    /// # Errors
+    ///
+    /// A message explaining what's wrong, suitable for the model.
+    pub fn check_output_ext(&self, raw: &str, extensions: Option<&[&str]>) -> Result<PathBuf, String> {
         Self::check_common("output", raw)?;
         if !is_local_path(raw) {
             return Err(format!("output {raw:?} must be a local file path, not a URL or protocol"));
@@ -309,8 +337,17 @@ impl Policy {
         if !path.is_absolute() {
             return Err(format!("output {raw:?} must be an absolute path"));
         }
-        if !extension_ok(path) {
-            return Err(format!("output {raw:?} must have {}", extension_hint()));
+        match extensions {
+            None if !extension_ok(path) => {
+                return Err(format!("output {raw:?} must have {}", extension_hint()));
+            }
+            Some(list) => {
+                let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+                if !ext.is_some_and(|e| list.contains(&e.as_str())) {
+                    return Err(format!("output {raw:?} must end in .{}", list.join(", .")));
+                }
+            }
+            None => {}
         }
         if path.is_dir() {
             return Err(format!("output {raw:?} is a directory"));
@@ -369,6 +406,21 @@ impl Policy {
     /// Returns the GPU family the graph uses, if any: the caller must then
     /// add [`hw::device_args`] so `hwupload` has a device. GPU families are
     /// only tested (by running ffmpeg) when the graph uses a GPU filter.
+    /// Scripts run code, so a script input needs its component turned on
+    /// and its runtime working.
+    fn check_script(&self, raw: &str, c: Component) -> Result<(), String> {
+        let kind = if c == Component::Avisynth { "an AviSynth+" } else { "a VapourSynth" };
+        if !self.components.enabled.contains(&c) {
+            return Err(format!(
+                "input {raw:?} is {kind} script. Opening a script runs its code, so scripts are refused unless \
+                 {}=1 is set (see ffmpeg_components)",
+                c.env_var()
+            ));
+        }
+        components::script_usable(&self.components, c)
+            .map_err(|e| format!("input {raw:?} is {kind} script, but {e} (see ffmpeg_components)"))
+    }
+
     pub fn check_filter_complex(&self, graph: &str) -> Result<Option<HwFamily>, String> {
         self.check_filter_complex_with(graph, || hw::available(&self.hw))
     }
@@ -783,6 +835,29 @@ mod tests {
             off.check_filter_complex_with("[0:v]hflip[v]", || panic!("no GPU filter")),
             Ok(None)
         );
+    }
+
+    #[test]
+    fn scripts_are_refused_unless_enabled() {
+        let abs = |f: &str| if cfg!(windows) { format!(r"C:\clips\{f}") } else { format!("/clips/{f}") };
+        let p = Policy::default();
+        let err = p.check_input(&abs("edit.avs")).unwrap_err();
+        assert!(err.contains("FFDSL_ENABLE_AVISYNTH") && err.contains("runs its code"), "{err}");
+        assert!(p.check_input(&abs("edit.vpy")).unwrap_err().contains("FFDSL_ENABLE_VAPOURSYNTH"));
+        // Scripts are never outputs.
+        assert!(p.check_output(&abs("x.avs")).is_err());
+    }
+
+    #[test]
+    fn transcript_outputs_use_their_own_extensions() {
+        let dir = std::env::temp_dir();
+        let p = Policy::default();
+        let srt = dir.join("t.srt").to_string_lossy().into_owned();
+        assert!(p.check_output_ext(&srt, Some(&["srt", "txt", "json"])).is_ok());
+        let mp4 = dir.join("t.mp4").to_string_lossy().into_owned();
+        assert!(p.check_output_ext(&mp4, Some(&["srt", "txt", "json"])).unwrap_err().contains(".srt"));
+        let txt = dir.join("t.txt").to_string_lossy().into_owned();
+        assert!(p.check_output(&txt).is_err(), "media outputs still refuse .txt");
     }
 
     #[test]

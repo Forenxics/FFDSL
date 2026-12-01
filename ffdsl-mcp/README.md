@@ -18,6 +18,9 @@ local, single-user use (e.g. from Claude Desktop).
 | `ffmpeg_list_jobs` | Recorded jobs, newest first; filter by `query`, `group`, `status`. | read-only |
 | `ffmpeg_get_job` | The full record of a job, by `id` or by `output_path`; `lineage: true` adds every earlier job its inputs came from; `format: "markdown"` gives a readable report, saved with `save_to` (a new `.md` in an allowed folder). | writes only `save_to` |
 | `ffmpeg_replay_job` | Repeat a recorded job, as-is or changed by a JSON merge patch (`changes`). Dry run unless `execute: true`. | destructive* |
+| `ffmpeg_components` | The optional components: what each adds, whether it is enabled, in ffmpeg and installed, its setting and install command; installed plugins/models under `items`. | read-only |
+| `ffmpeg_transcribe` | Speech to `.srt`/`.txt`/`.json` with whisper (optional component); `language` (two-letter or `auto`), `translate` to English, `model`. | destructive* |
+| `ffmpeg_compare_quality` | VMAF, PSNR and SSIM of a processed video against its original (optional component). Writes nothing. | read-only |
 
 \* The recipe tools are **dry runs unless `execute: true`**: without it they
 return the same preview as `ffmpeg_build_command`. They share `input`,
@@ -263,6 +266,63 @@ Never allowed, whatever the hardware: `program_opencl`, `openclsrc` and
 `xfade_opencl` (run OpenCL kernels loaded from files), `libplacebo`
 (loads shaders/LUTs from files), and GPU source filters (`color_vulkan`,
 `vsrc_amf`).
+
+## Optional components
+
+Extra capabilities that are **off by default** and may need something
+installed first. Each is turned on with its `FFDSL_ENABLE_*` setting and is
+usable only when it is enabled, compiled into the installed ffmpeg, and
+installed. `ffmpeg_components` (or `ffdsl-mcp components` in a terminal)
+shows the state of each.
+
+| Component | Adds | Install | Setting |
+|---|---|---|---|
+| `stabilise` | `effects.stabilise`: light/medium/strong; vid.stab in two passes (analyse, then correct) | built into ffmpeg | `FFDSL_ENABLE_STABILISE` |
+| `rubberband` | `audio.pitch_semitones` (−12…12), and better-sounding `speed` | built in | `FFDSL_ENABLE_RUBBERBAND` |
+| `libplacebo` | `effects.hdr_to_sdr`: GPU tone mapping (needs a Vulkan GPU that passes the GPU test) | built in | `FFDSL_ENABLE_LIBPLACEBO` |
+| `vmaf` | `ffmpeg_compare_quality` | built in | `FFDSL_ENABLE_VMAF` |
+| `lensfun` | `effects.lens_correction`: `{make, model, lens?, focal_length?, aperture?}` | `ffdsl-mcp install lensfun` | `FFDSL_ENABLE_LENSFUN` |
+| `whisper` | `ffmpeg_transcribe` | `ffdsl-mcp install whisper [model]` | `FFDSL_ENABLE_WHISPER`, `FFDSL_WHISPER_MODEL` (default `base`) |
+| `frei0r` | `effects.video_plugins`: `[{name, params?}]`, about 100 effects (glow, cartoon, vertigo, …) | `ffdsl-mcp install frei0r` | `FFDSL_ENABLE_FREI0R` |
+| `ladspa` | `audio.plugins`: `[{library, plugin, controls?}]` | copy 64-bit libraries into the `ladspa` folder (`ffdsl-mcp install ladspa` shows where) | `FFDSL_ENABLE_LADSPA` |
+| `avisynth` | `.avs` script inputs | `ffdsl-mcp install avisynth` (winget) | `FFDSL_ENABLE_AVISYNTH` |
+| `vapoursynth` | `.vpy` script inputs | `ffdsl-mcp install vapoursynth` (winget) | `FFDSL_ENABLE_VAPOURSYNTH` |
+
+Whisper models: `tiny`, `tiny.en`, `base`, `base.en`, `small`, `small.en`,
+`medium-q5_0`, `medium.en-q5_0`, `large-v3-turbo-q5_0`, `large-v3-turbo`
+(`.en` = English only; `q5` = smaller, nearly as accurate). Each install also
+fetches the small Silero voice-activity model, so subtitles break at pauses.
+
+**Where files go:** `FFDSL_COMPONENTS_DIR`, default
+`%LOCALAPPDATA%\ffdsl\components` (Linux `~/.local/share/ffdsl/components`,
+macOS `~/Library/Application Support/ffdsl/components`). Work files (the
+stabilise analysis, quality logs) go in its `tmp` folder and are deleted
+after each run.
+
+**Integrity:** downloads use HTTPS only (curl `--proto =https`, redirects
+too) and are checked against SHA-256 hashes pinned in `components.rs`:
+frei0r 3.7.1 as published with the release, whisper models as published by
+Hugging Face. A mismatch installs nothing. The lensfun database is the one
+exception: lensfun publishes it as a nightly snapshot without a hash, so
+its hash is recorded in `lensfun/INSTALLED.txt` instead. Archives are
+unpacked with the system `tar`, which refuses absolute paths and `..`.
+
+**Safety rules:**
+- Plugins load only from ffdsl's components folder: the server sets
+  `FREI0R_PATH`/`LADSPA_PATH` for the ffmpeg process, and plugin and library
+  names must be plain names (no paths) that are actually installed there.
+- Paths for files that filters read or write (stabilise transforms, lens
+  database, whisper model and transcript, VMAF log) are chosen by the
+  server, never taken from a request.
+- Scripts run code when opened. `.avs`/`.vpy` inputs are refused unless
+  their setting is on and the runtime opens a test script; only scripts
+  inside the allowed folders are accepted, and the tools can't write
+  scripts (outputs must be media, transcripts or reports).
+
+Effects that need a component are refused with a message naming it when
+it isn't usable. `stabilise` can't be combined with `append` yet (stabilise
+the clip, then join). Lens correction and HDR to SDR apply to the whole
+output.
 
 ## Connecting from Claude Desktop
 
