@@ -1,6 +1,6 @@
 ---
 name: ffmpeg-media
-description: This skill should be used when the user asks to convert, transcode, compress, trim, cut, clip, resize, re-encode, extract audio from, or inspect a video or audio file; add effects (fit to 1080p/vertical/square, fades, speed, slow motion, reverse, colour, black and white, sepia, denoise, sharpen, vignette, grain, titles/captions, loudness, bass/treble); join clips, add a logo/watermark or background music; or make a thumbnail, contact sheet or GIF. Also for "what codec/resolution/length is this video". Uses the ffdsl MCP tools.
+description: This skill should be used when the user asks to convert, transcode, compress, trim, cut, clip, resize, re-encode, extract audio from, or inspect a video or audio file; add effects (fit to 1080p/vertical/square, fades, speed, slow motion, reverse, colour, black and white, sepia, denoise, sharpen, vignette, grain, titles/captions, loudness, bass/treble); join clips, add a logo/watermark or background music; or make a thumbnail, contact sheet or GIF. Also for "what codec/resolution/length is this video", "how was this video made", "what did we do last time", "do the same to this file", or listing, reporting or repeating earlier media jobs. Uses the ffdsl MCP tools.
 ---
 
 # Working with media through ffdsl
@@ -11,7 +11,7 @@ Use the `ffdsl` MCP tools for all audio/video work. Never write ffmpeg shell com
 
 1. **Probe first.** Call `ffmpeg_probe` on the input to learn its container, duration, codecs, resolution and audio layout. Base every encoding choice on this rather than on assumptions.
 2. **Preview.** Call `ffmpeg_build_command` with the planned request. Show the user the `command` and any `warnings` in plain language (e.g. "This will re-encode to H.264 at 1280x720 and write out.mp4").
-3. **Run only after the user agrees.** Call `ffmpeg_run` with the same arguments. Report the output path, final duration/size and elapsed time from the result.
+3. **Run only after the user agrees.** Call `ffmpeg_run` with the same arguments. Report the output path, final duration/size and elapsed time from the result, and the `job.id` it was recorded under.
 
 ## Rules the server enforces
 
@@ -67,9 +67,21 @@ Don't set `resolution` or `filter_complex` together with effects, and don't use 
 
 Long runs send progress notifications; the final result still has the exit code, elapsed time and output paths.
 
+## Job records (what was done, and reusing it)
+
+Every job that runs is recorded automatically: the exact request, the ffmpeg command, ffmpeg and server versions, timings, warnings, and each input/output file's size, SHA-256 and probe summary. An input made by an earlier job links to that job. The result's `job` object gives the `id`, the record path and the sidecar (`<output>.ffdsl.json` next to the output).
+
+- **Label the steps.** On every executing call, pass `job: {"label": "<what this step does>", "group": "<name for the whole piece of work>"}`, using one `group` for all steps of a multi-step task (e.g. every segment and the final join). Add `notes` for anything a future reader should know (why a setting was chosen, a workaround).
+- **Write-ups.** When the user wants a list of what was done, call `ffmpeg_get_job` on the final output with `lineage: true, format: "markdown"`, and `save_to: "<absolute path>.md"` if they want a file. Don't write the account by hand.
+- **"How was this made?" / "What did we do?"** Use `ffmpeg_get_job` with `output_path`, or `ffmpeg_list_jobs` (filter by `group`, `query`, `status`).
+- **Reuse all or part of it.** `ffmpeg_replay_job` with the `id` and a `changes` merge patch that has only what differs: `{"input": "...", "output": "..."}` for the same treatment on another file, `{"effects": {"speed": 2}}` to change one effect, `{"effects": {"grain": null}}` to remove one. It is a dry run unless `execute: true`, so show the command first, as with any run. To reuse one part (for example just the `effects` block) in a new job, copy it from the record's `request` into a normal `ffmpeg_build_command` / `ffmpeg_run` call.
+- For a multi-step workflow, replay each step in lineage order, changing inputs and outputs as needed.
+
 ## Raw `filter_complex` (fallback)
 
-Only when no named effect covers the request. `filter_complex` is enabled, restricted to allowlisted stream-only filters (no movie/subtitles/LUT/textfile, which read files). Use `[0:v]`/`[0:a]` as inputs, label outputs, and set `map` to those labels (e.g. `["[v]", "[a]"]`); map `0:a` if the audio is untouched. When a graph changes the video, do not also set `resolution`.
+Only when no named effect covers the request. `filter_complex` is enabled, restricted to allowlisted stream-only filters (no movie/subtitles/LUT/textfile, which read files). Call `ffmpeg_list_filters` to see what is allowed (no arguments), to search the whole ffmpeg build (`query: "blur"`), or to see what is refused and why (`status: "blocked"`); use it too when the user asks which effects are available. Use `[0:v]`/`[0:a]` as inputs, label outputs, and set `map` to those labels (e.g. `["[v]", "[a]"]`); map `0:a` if the audio is untouched. When a graph changes the video, do not also set `resolution`.
+
+GPU filters (`scale_vulkan`, `scale_qsv`, `avgblur_opencl`, …) are allowed for the GPU types that work on this computer; `ffmpeg_list_filters` lists them under `hardware`. Wrap them as `[0:v]format=nv12,hwupload,scale_vulkan=w=1920:h=1080,hwdownload,format=nv12[v]`, one GPU type per graph; the server sets up the device. If a GPU filter is refused, use the software filter instead (e.g. `scale`).
 
 - Fit to a frame without stretching: `[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1[v]`
 - Fade in/out (duration from the probe, D): `fade=t=in:st=0:d=1,fade=t=out:st=D-1:d=1` and `afade` likewise on audio
