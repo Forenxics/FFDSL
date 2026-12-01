@@ -193,6 +193,26 @@ and an `audio_track` to mix or replace. Input order is main, appended clips,
 overlay, audio track. With the default `schema` feature every effect type
 derives serde and JSON Schema, which is what `ffdsl-mcp` exposes.
 
+### Optional-component effects
+
+`effects::plan_with(&effects, &comp, &Resources)` also plans effects that
+need something outside ffmpeg's defaults, supplied in `Resources`:
+
+| Effect | Needs (`Resources`) | ffmpeg filters |
+|---|---|---|
+| `stabilise: light/medium/strong` | `stabilise_file` (work file) | `vidstabdetect` in a pre-pass, then `vidstabtransform` + `unsharp` |
+| `lens_correction: {make, model, lens?, …}` | `lensfun_db` (database folder) | `lensfun` |
+| `hdr_to_sdr: true` | `libplacebo: true` | `libplacebo` (the caller creates a Vulkan device; `Plan::needs_vulkan`) |
+| `video_plugins: [{name, params?}]` | `frei0r_plugins` (installed names) | `frei0r` |
+| `audio.pitch_semitones` | `rubberband: true` (also used for `speed`) | `rubberband` |
+| `audio.plugins: [{library, plugin, controls?}]` | `ladspa_libraries` (installed names) | `ladspa` |
+
+`plan()` is `plan_with()` with no resources, so these effects are refused
+there with a message saying what is missing. A plan may carry `pre_passes`
+(stabilise analysis) to run on the main input first.
+`Pipeline::env(name, value)` sets environment variables for the ffmpeg
+process (e.g. `FREI0R_PATH`).
+
 ## Recipes
 
 `ffdsl::recipes` builds complete pipelines for common jobs:

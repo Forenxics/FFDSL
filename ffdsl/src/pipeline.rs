@@ -80,6 +80,7 @@ pub struct Pipeline {
     inputs: Vec<Input>,
     outputs: Vec<Output>,
     overwrite: bool,
+    env: Vec<(String, String)>,
 }
 
 impl Pipeline {
@@ -120,6 +121,22 @@ impl Pipeline {
             self.global_args.push(value);
         }
         self
+    }
+
+    /// Set an environment variable for the ffmpeg process, e.g.
+    /// `FREI0R_PATH` so plugin filters load from a known folder. Setting the
+    /// same name again replaces the earlier value.
+    #[must_use]
+    pub fn env(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        let name = name.into();
+        self.env.retain(|(k, _)| *k != name);
+        self.env.push((name, value.into()));
+        self
+    }
+
+    /// Environment variables set with [`Pipeline::env`], in order.
+    pub fn env_vars(&self) -> &[(String, String)] {
+        &self.env
     }
 
     /// ffmpeg's `-y` is global, so it is emitted if *any* output allows

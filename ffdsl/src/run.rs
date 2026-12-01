@@ -125,6 +125,7 @@ impl Pipeline {
         let exec_options = ExecOptions {
             timeout: options.timeout,
             cancel,
+            env: self.env_vars().to_vec(),
         };
         let mut parser = ProgressParser::new();
         let mut last_progress: Option<ProgressEvent> = None;

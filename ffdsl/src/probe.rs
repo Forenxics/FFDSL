@@ -226,6 +226,7 @@ fn probe_blocking_inner(
     let exec_options = ExecOptions {
         timeout: options.timeout,
         cancel,
+        env: Vec::new(),
     };
     let mut json = String::new();
     let outcome = exec::run_process(FFPROBE, &probe_args(path), &exec_options, |line| {

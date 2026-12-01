@@ -4,6 +4,33 @@ All notable changes to `ffdsl` are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versioning follows
 [SemVer](https://semver.org/), independent of `ffdsl-mcp`'s version.
 
+## [0.4.0] - 2026-12-01
+
+### Added
+- `effects::plan_with(&Effects, &Composition, &Resources)`: effects that
+  need optional components, each refused with a clear message when its
+  `Resources` entry is missing (`plan()` is `plan_with()` without any):
+  - `stabilise` (vid.stab): adds a `PrePass` (analysis) to the plan and
+    corrects first in the chain; not with `append`.
+  - `lens_correction` (lensfun) with a caller-supplied database folder.
+  - `hdr_to_sdr` (libplacebo tone mapping); `Plan::needs_vulkan` tells the
+    caller to create a Vulkan device.
+  - `video_plugins` (frei0r) and `audio.plugins` (LADSPA): plain names
+    only, checked against the installed list.
+  - `audio.pitch_semitones` (rubberband); with rubberband available,
+    `speed` uses it instead of `atempo`.
+- `Plan::pre_passes`, `Plan::needs_vulkan`, `Resources`, `PrePass`,
+  `LensCorrection`, `VideoPlugin`, `AudioPlugin`.
+- `Pipeline::env(name, value)` / `env_vars()`: environment variables for the
+  ffmpeg process (the runner's `ExecOptions` gained `env`).
+- `TextOverlay` derives `Default`.
+- Real-ffmpeg tests: two-pass stabilise, rubberband speed+pitch,
+  libplacebo HDR10 → SDR (skipped where the filter or Vulkan is missing).
+
+### Changed
+- `Plan` has two new fields (`pre_passes`, `needs_vulkan`); code that builds
+  a `Plan` with a struct literal must set them.
+
 ## [0.3.0] - 2026-09-24
 
 ### Added

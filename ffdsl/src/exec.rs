@@ -43,6 +43,9 @@ pub struct ExecOptions {
     pub timeout: Option<Duration>,
     /// Kill the process as soon as this flag becomes `true`.
     pub cancel: Option<Arc<AtomicBool>>,
+    /// Extra environment variables for the child (added to, or replacing,
+    /// the inherited environment).
+    pub env: Vec<(String, String)>,
 }
 
 /// A process that ran to completion (successfully or not).
@@ -195,6 +198,7 @@ where
     let mut command = Command::new(program);
     command
         .args(args)
+        .envs(opts.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -323,6 +327,7 @@ mod tests {
         let opts = ExecOptions {
             timeout: Some(Duration::from_millis(700)),
             cancel: None,
+            env: Vec::new(),
         };
         let started = Instant::now();
         let err = run_process(
@@ -352,6 +357,7 @@ mod tests {
         let opts = ExecOptions {
             timeout: Some(Duration::from_secs(30)),
             cancel: Some(flag),
+            env: Vec::new(),
         };
         let err = run_process(
             "ffmpeg",
@@ -375,6 +381,7 @@ mod tests {
         let opts = ExecOptions {
             timeout: Some(Duration::from_secs(20)),
             cancel: None,
+            env: Vec::new(),
         };
         let outcome = run_process(
             "ffmpeg",
