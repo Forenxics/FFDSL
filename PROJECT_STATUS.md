@@ -1,6 +1,6 @@
 # ffdsl / ffdsl-mcp — Project Status
 
-Last updated: 2026-09-24 (session 3: version 2)
+Last updated: 2026-12-01 (session 4: ffmpeg 9.1 upgrade)
 
 ## Summary
 
@@ -9,7 +9,13 @@ server (`ffdsl-mcp`) that exposes it as tools over stdio for local,
 single-user use (e.g. from Claude Desktop). The project lives at
 `C:\Users\patri\source\ffdsl`.
 
-**Current version: ffdsl 0.3.0, ffdsl-mcp 0.3.0, plugin 0.3.0 (v2).**
+**Current version: ffdsl 0.3.0, ffdsl-mcp 0.5.0, plugin 0.5.0** (tags `ffdsl-v0.3.0`, `ffdsl-mcp-v0.3.0`, `ffdsl-mcp-v0.5.0`).
+ffmpeg on the user's machine: **9.1 "Gauss"** (gyan.dev full build via
+winget `Gyan.FFmpeg`, upgraded 2026-12-01 from 8.1.1). All 103 tests and
+clippy are clean on Windows against 9.1. GPU filters are now allowed per
+GPU type that passes a test run (task 28).
+
+**v2 (0.3.0) summary: ffdsl 0.3.0, ffdsl-mcp 0.3.0, plugin 0.3.0 (v2).**
 v2 adds effect presets (4 groups), multi-input compositions (append,
 overlay, audio track), live MCP progress, and four recipe tools. All
 dependency-free logic is tested against real ffmpeg in the sandbox; the
@@ -60,8 +66,12 @@ Stages: waiting → started → in progress → testing → completed
 | 21 | ffdsl-mcp 0.3: tools.rs two-step validate → probe → build; recipe requests | testing: 5 end-to-end tests pass (full composition runs in ffmpeg); awaiting Windows build |
 | 22 | ffdsl-mcp 0.3: server.rs recipe tools + live progress | testing: API checked against rmcp-v3.4.0 source and its progress test; compiles only on Windows |
 | 23 | Docs: READMEs, CHANGELOGs 0.3.0, plugin skill | completed |
-| 24 | Git repo, conventional commits, tags `ffdsl-v0.3.0` / `ffdsl-mcp-v0.3.0` | in progress |
-| 25 | User: `cargo test`/`clippy`, `cargo install --path ffdsl-mcp`, install plugin 0.3.0, try an effect live | waiting |
+| 24 | Git repo, conventional commits, tags | completed: tags `ffdsl-v0.3.0`, `ffdsl-mcp-v0.3.0` (on the v2 commits) and `ffdsl-mcp-v0.5.0` |
+| 25 | User: `cargo test`/`clippy`, `cargo install --path ffdsl-mcp`, install plugin 0.3.0, try an effect live | completed: Windows build, tests and clippy clean; server installed and live |
+| 26 | ffdsl-mcp 0.4.0: job records, `ffmpeg_list_jobs`/`get_job`/`replay_job`, `ffmpeg_list_filters` | completed: live since 2026-09-24; committed with 0.5.0 (no separate tag) |
+| 27 | Upgrade ffmpeg 8.1.1 → 9.1 and verify ffdsl against it | completed: 103 tests + clippy clean on 9.1; all 97 allowlisted and planner filters present, none removed; 9 new filters stay blocked; `ocio` classed as file access |
+| 28 | ffdsl-mcp 0.5.0: GPU filters allowed per GPU type that passes a test run (`hw.rs`, `FFDSL_HW_FILTERS`) | testing: 113 tests + clippy clean on Windows; real GPU graphs ran on Vulkan, OpenCL, QSV, D3D12 (Intel Arc 140V); CUDA/AMF/VA-API/VideoToolbox untested on real hardware; live check after Claude Desktop restart pending |
+| 29 | Allowlist `latticepal`, `gainmap` (ffmpeg 9.1) | completed: both run in real 9.1 graphs |
 
 ## Notes / known risks
 

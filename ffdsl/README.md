@@ -10,7 +10,7 @@ Nothing ever goes through a shell.
 
 ## Requirements
 
-- `ffmpeg` and `ffprobe` on `PATH` (not bundled).
+- `ffmpeg` and `ffprobe` on `PATH` (not bundled). Tested with ffmpeg 6.1, 8.1.1 and 9.1.
 - Rust 1.82+.
 
 ## What the runner guarantees
