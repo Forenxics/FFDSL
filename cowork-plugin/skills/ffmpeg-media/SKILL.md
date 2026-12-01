@@ -1,6 +1,6 @@
 ---
 name: ffmpeg-media
-description: This skill should be used when the user asks to convert, transcode, compress, trim, cut, clip, resize, re-encode, extract audio from, or inspect a video or audio file; add effects (fit to 1080p/vertical/square, fades, speed, slow motion, reverse, colour, black and white, sepia, denoise, sharpen, vignette, grain, titles/captions, loudness, bass/treble); join clips, add a logo/watermark or background music; or make a thumbnail, contact sheet or GIF. Also for "what codec/resolution/length is this video", "how was this video made", "what did we do last time", "do the same to this file", or listing, reporting or repeating earlier media jobs. Uses the ffdsl MCP tools.
+description: This skill should be used when the user asks to convert, transcode, compress, trim, cut, clip, resize, re-encode, extract audio from, or inspect a video or audio file; add effects (fit to 1080p/vertical/square, fades, speed, slow motion, reverse, colour, black and white, sepia, denoise, sharpen, vignette, grain, titles/captions, loudness, bass/treble); join clips, add a logo/watermark or background music; or make a thumbnail, contact sheet or GIF; stabilise shaky video, correct lens distortion, convert HDR to SDR, change pitch, apply frei0r/LADSPA plugin effects, transcribe speech to subtitles, or compare video quality (VMAF). Also for "what codec/resolution/length is this video", "how was this video made", "what did we do last time", "do the same to this file", or listing, reporting or repeating earlier media jobs. Uses the ffdsl MCP tools.
 ---
 
 # Working with media through ffdsl
@@ -62,6 +62,24 @@ Don't set `resolution` or `filter_complex` together with effects, and don't use 
 ## Recipe tools
 
 `ffmpeg_thumbnail`, `ffmpeg_contact_sheet`, `ffmpeg_gif` and `ffmpeg_extract_audio` are **dry runs unless `execute: true`**. Call once without `execute`, show the command, and call again with `execute: true` after the user agrees.
+
+## Optional components (extras)
+
+Some effects and tools need an optional component. Call `ffmpeg_components` first when a request needs one, and when the user asks what extras exist. If a component isn't `usable`, tell the user its `setting` and `install` command from that result instead of attempting the job.
+
+| User asks for | Use | Component |
+|---|---|---|
+| Steady shaky footage | `effects: {"stabilise": "medium"}` (light/strong too; not together with `append`) | stabilise |
+| Higher/lower voice, pitch without speed change | `effects: {"audio": {"pitch_semitones": -3}}` | rubberband |
+| HDR (PQ/HLG) video looks washed out on normal screens | `effects: {"hdr_to_sdr": true}` | libplacebo |
+| Fix fisheye/barrel distortion | `effects: {"lens_correction": {"make": "Canon", "model": "Canon EOS 5D Mark III", "lens": "Canon EF 24-70mm f/2.8L II USM", "focal_length": 24}}` (names as in the lensfun database; ask for the camera and lens) | lensfun |
+| Creative plugin effects | `effects: {"video_plugins": [{"name": "glow", "params": "0.5"}]}`; installed names are in `ffmpeg_components` → frei0r `items` | frei0r |
+| Audio plugin effects | `effects: {"audio": {"plugins": [{"library": "cmt", "plugin": "...", "controls": "c0=0.5"}]}}` | ladspa |
+| Subtitles / transcript from speech | `ffmpeg_transcribe` with output `.srt` (subtitles), `.txt` or `.json`; `language` two-letter or `auto`; `translate: true` for English | whisper |
+| "Is this encode good enough?" | `ffmpeg_compare_quality` with `reference` (original) and `distorted` (encode): VMAF 90+ ≈ indistinguishable | vmaf |
+| Open an `.avs` / `.vpy` script | use it as `input` (only if enabled; scripts run code) | avisynth / vapoursynth |
+
+The stabilise analysis runs as an extra pass first; previews list it under `pre_commands`.
 
 ## Progress
 

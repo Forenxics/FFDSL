@@ -18,6 +18,25 @@ Job records are on by default and kept in `%LOCALAPPDATA%\ffdsl\jobs`, with a `<
 
 Optional, off by default: `FFDSL_ALLOW_URLS=1`. GPU filters (`scale_vulkan`, `scale_qsv`, …) are allowed for the GPU types that pass a test run on this computer; set `FFDSL_HW_FILTERS=off` to turn them off, or e.g. `vulkan,qsv` to limit them. Also available: `FFDSL_RUN_TIMEOUT_SECS` (default 3600) and `FFDSL_PROBE_TIMEOUT_SECS` (default 30). See `ffdsl-mcp/README.md` in the project for the full security model.
 
+## Optional components
+
+Off unless turned on here, and some need a one-time install from a terminal (`ffdsl-mcp install <name>`; `ffdsl-mcp components` shows what is ready). Downloads are checked against pinned SHA-256 hashes.
+
+| Setting | Set to | Adds | Install |
+|---|---|---|---|
+| `FFDSL_ENABLE_STABILISE` | `1` | remove camera shake | built into ffmpeg |
+| `FFDSL_ENABLE_RUBBERBAND` | `1` | pitch shift, better speed changes | built in |
+| `FFDSL_ENABLE_LIBPLACEBO` | `1` | HDR → SDR on the GPU (Vulkan) | built in |
+| `FFDSL_ENABLE_VMAF` | `1` | quality scores (`ffmpeg_compare_quality`) | built in |
+| `FFDSL_ENABLE_LENSFUN` | `1` | lens correction | `ffdsl-mcp install lensfun` |
+| `FFDSL_ENABLE_WHISPER` | `1` | speech → subtitles (`ffmpeg_transcribe`); model `FFDSL_WHISPER_MODEL=base` | `ffdsl-mcp install whisper base` |
+| `FFDSL_ENABLE_FREI0R` | `1` | ~100 frei0r video effects | `ffdsl-mcp install frei0r` |
+| `FFDSL_ENABLE_LADSPA` | `0` | LADSPA audio effects | copy 64-bit libraries into `%LOCALAPPDATA%\ffdsl\components\ladspa` |
+| `FFDSL_ENABLE_AVISYNTH` | `0` | `.avs` scripts as inputs (**runs code**) | `ffdsl-mcp install avisynth` |
+| `FFDSL_ENABLE_VAPOURSYNTH` | `0` | `.vpy` scripts as inputs (**runs code**) | `ffdsl-mcp install vapoursynth` |
+
+Turning a setting on for something that isn't installed is harmless: the tools say what to install.
+
 ## Skill
 
 - **ffmpeg-media**: probe the file, preview the command (effects included), run it only after you confirm.
