@@ -1,6 +1,6 @@
 # ffdsl / ffdsl-mcp — Project Status
 
-Last updated: 2026-12-03 (session 5: settings file, AI-requested changes with confirmation/2FA)
+Last updated: 2026-12-03 (session 5: settings file, AI-requested changes with confirmation/2FA; published to GitHub)
 
 ## Summary
 
@@ -80,8 +80,9 @@ Stages: waiting → started → in progress → testing → completed
 | 35 | Settings design: settings file + `config` CLI; AI changes via `ffmpeg_settings_change` with desktop confirmation; harmless = Approve, widening = TOTP code; terminal-only tier | completed (user decisions 2026-12-03) |
 | 36 | ffdsl-mcp 0.7.0: `settings.rs` (file, tiers, live reload, audit), `totp.rs` (RFC 6238, enrol, replay/lockout), `dialog.rs` (WinForms/osascript/zenity), tools `ffmpeg_settings`/`ffmpeg_settings_change` | testing: 141 tests + clippy clean; MCP session test (16 tools, live reload, refusals) passes; dialog renders on Windows; approval by a real click and 2FA enrolment need the user |
 | 37 | Fix: missing allowed folder (unplugged D:) stopped the server (tools vanished) | completed: kept as restricting, works when present |
-| 38 | Migrate `.mcp.json` env into `settings.env`; plugin 0.7.0 with command only | in progress |
-| 39 | User: enrol authenticator (`ffdsl-mcp config 2fa enroll`), try an AI-requested change | waiting |
+| 38 | Migrate `.mcp.json` env into `settings.env`; plugin 0.7.0 with command only | completed |
+| 39 | User: enrol authenticator (`ffdsl-mcp config 2fa enroll`), try an AI-requested change | in progress: enrolled 2026-12-03; AI-requested change not yet tried |
+| 40 | Publish to GitHub: `origin` = https://github.com/Forenxics/FFDSL (public), `main` + all `<crate>-vX.Y.Z` tags pushed | completed 2026-12-03 |
 
 ## Notes / known risks
 
