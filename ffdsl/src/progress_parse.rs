@@ -64,9 +64,7 @@ impl ProgressParser {
             "frame" => self.current.frame = value.parse().ok(),
             "fps" => self.current.fps = parse_f64(value),
             "bitrate" => {
-                self.current.bitrate_kbps = value
-                    .strip_suffix("kbits/s")
-                    .and_then(|v| parse_f64(v.trim()));
+                self.current.bitrate_kbps = value.strip_suffix("kbits/s").and_then(|v| parse_f64(v.trim()));
             }
             "total_size" => self.current.total_size_bytes = value.parse().ok(),
             // `out_time_us` is microseconds. (`out_time_ms` is *also*

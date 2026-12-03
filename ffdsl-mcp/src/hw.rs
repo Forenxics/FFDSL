@@ -120,7 +120,9 @@ impl HwFamily {
 
     fn parse(s: &str) -> Option<Self> {
         let s = s.trim().to_ascii_lowercase();
-        HwFamily::ALL.into_iter().find(|f| f.name() == s || f.device_type() == s)
+        HwFamily::ALL
+            .into_iter()
+            .find(|f| f.name() == s || f.device_type() == s)
     }
 }
 
@@ -134,8 +136,14 @@ pub const NEVER: &[(&str, &str)] = &[
     ("openclsrc", "runs OpenCL kernel code loaded from a file"),
     ("xfade_opencl", "can run a custom OpenCL kernel loaded from a file"),
     ("libplacebo", "can load shader code and LUTs from files"),
-    ("color_vulkan", "source filter (generates video; not usable in a transform graph)"),
-    ("vsrc_amf", "source filter (generates video; not usable in a transform graph)"),
+    (
+        "color_vulkan",
+        "source filter (generates video; not usable in a transform graph)",
+    ),
+    (
+        "vsrc_amf",
+        "source filter (generates video; not usable in a transform graph)",
+    ),
 ];
 
 /// Why `name` is never allowed, if it is one of [`NEVER`].
@@ -363,7 +371,11 @@ pub fn available(setting: &HwSetting) -> Vec<HwFamily> {
     if *setting == HwSetting::Off {
         return Vec::new();
     }
-    detect(setting).iter().filter(|s| s.available).map(|s| s.family).collect()
+    detect(setting)
+        .iter()
+        .filter(|s| s.available)
+        .map(|s| s.family)
+        .collect()
 }
 
 /// Whether `name` (a hardware filter or helper) may be used given the
@@ -411,11 +423,16 @@ mod tests {
     #[test]
     fn device_args_and_test_graph() {
         let [(a, b), (c, d)] = device_args(HwFamily::D3d12);
-        assert_eq!((a, b.as_str(), c, d.as_str()), ("-init_hw_device", "d3d12va=ffdsl_hw", "-filter_hw_device", "ffdsl_hw"));
+        assert_eq!(
+            (a, b.as_str(), c, d.as_str()),
+            ("-init_hw_device", "d3d12va=ffdsl_hw", "-filter_hw_device", "ffdsl_hw")
+        );
         let argv = test_pipeline(HwFamily::Vulkan).argv();
         let pos = |s: &str| argv.iter().position(|a| a == s).unwrap();
         assert!(pos("-init_hw_device") < pos("-i"));
-        assert!(argv.iter().any(|a| a.contains("hwupload,scale_vulkan=w=64:h=36,hwdownload")));
+        assert!(argv
+            .iter()
+            .any(|a| a.contains("hwupload,scale_vulkan=w=64:h=36,hwdownload")));
     }
 
     #[test]
@@ -445,7 +462,11 @@ mod tests {
     /// family gets a status, and an available one really runs.
     #[test]
     fn detection_reports_every_family() {
-        if std::process::Command::new(ffdsl::FFMPEG).arg("-version").output().is_err() {
+        if std::process::Command::new(ffdsl::FFMPEG)
+            .arg("-version")
+            .output()
+            .is_err()
+        {
             return;
         }
         let statuses = detect(&HwSetting::Auto);

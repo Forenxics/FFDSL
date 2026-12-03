@@ -355,20 +355,20 @@ impl JournalSettings {
             Some(v) => parse_bool("FFDSL_JOURNAL", &v)?,
             None => true,
         };
-        let dir = if !enabled {
-            None
-        } else if let Some(d) = get("FFDSL_JOURNAL_DIR").filter(|v| !v.is_empty()) {
-            let d = PathBuf::from(d);
-            if !d.is_absolute() {
-                return Err(format!("FFDSL_JOURNAL_DIR: {} is not an absolute path", d.display()));
-            }
-            Some(d)
-        } else {
-            Some(
-                default_dir(&get)
-                    .ok_or("FFDSL_JOURNAL_DIR is not set and no user data folder was found; set it or FFDSL_JOURNAL=0")?,
-            )
-        };
+        let dir =
+            if !enabled {
+                None
+            } else if let Some(d) = get("FFDSL_JOURNAL_DIR").filter(|v| !v.is_empty()) {
+                let d = PathBuf::from(d);
+                if !d.is_absolute() {
+                    return Err(format!("FFDSL_JOURNAL_DIR: {} is not an absolute path", d.display()));
+                }
+                Some(d)
+            } else {
+                Some(default_dir(&get).ok_or(
+                    "FFDSL_JOURNAL_DIR is not set and no user data folder was found; set it or FFDSL_JOURNAL=0",
+                )?)
+            };
         let sidecars = match get("FFDSL_SIDECARS") {
             Some(v) => parse_bool("FFDSL_SIDECARS", &v)?,
             None => true,
@@ -722,7 +722,10 @@ impl Journal {
         let mut line = serde_json::to_string(summary).map_err(|e| e.to_string())?;
         line.push('\n');
         let path = dir.join(INDEX_FILE);
-        let _guard = self.index_lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _guard = self
+            .index_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         OpenOptions::new()
             .create(true)
             .append(true)
@@ -739,7 +742,10 @@ impl Journal {
     pub fn load(&self, id: &str) -> Result<JobRecord, String> {
         let path = self.record_path(id)?;
         let text = fs::read_to_string(&path).map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => format!("no job {id} in {}", self.dir().map(|d| d.display().to_string()).unwrap_or_default()),
+            std::io::ErrorKind::NotFound => format!(
+                "no job {id} in {}",
+                self.dir().map(|d| d.display().to_string()).unwrap_or_default()
+            ),
             _ => format!("could not read {}: {e}", path.display()),
         })?;
         serde_json::from_str(&text).map_err(|e| format!("{} is not a valid job record: {e}", path.display()))
@@ -920,8 +926,11 @@ fn file_line(f: &FileRecord, ids: &std::collections::HashMap<&str, usize>) -> St
 /// A readable report of `records` (oldest first): what was done, to which
 /// files, with which software, and the request to repeat each step.
 pub fn render_markdown(records: &[JobRecord]) -> String {
-    let ids: std::collections::HashMap<&str, usize> =
-        records.iter().enumerate().map(|(i, r)| (r.id.as_str(), i + 1)).collect();
+    let ids: std::collections::HashMap<&str, usize> = records
+        .iter()
+        .enumerate()
+        .map(|(i, r)| (r.id.as_str(), i + 1))
+        .collect();
     let mut md = String::new();
     let last = records.last();
     let title = last
@@ -1103,7 +1112,10 @@ mod tests {
             &mut v,
             &json!({ "a": null, "b": [1], "effects": { "fit": { "width": 1080 }, "vignette": null } }),
         );
-        assert_eq!(v, json!({ "b": [1], "effects": { "fit": { "width": 1080, "height": 1080 } } }));
+        assert_eq!(
+            v,
+            json!({ "b": [1], "effects": { "fit": { "width": 1080, "height": 1080 } } })
+        );
     }
 
     #[test]
@@ -1134,7 +1146,10 @@ mod tests {
         let req = parse(json!({ "input": "a", "effects": { "text": [{ "text": "Hi", "background": false }] } }));
         let kept = compact_request(&req);
         assert_eq!(kept["effects"]["text"][0]["background"], json!(false));
-        assert_eq!(serde_json::to_value(parse(kept)).unwrap(), serde_json::to_value(&req).unwrap());
+        assert_eq!(
+            serde_json::to_value(parse(kept)).unwrap(),
+            serde_json::to_value(&req).unwrap()
+        );
     }
 
     #[test]
@@ -1170,18 +1185,33 @@ mod tests {
         fs::write(&src, b"source").unwrap();
 
         fs::write(&mid, b"middle").unwrap();
-        let r1 = j.record(ctx(&src, &mid, "cut"), outcome(None), "policy".into(), &ProbeOptions::default());
+        let r1 = j.record(
+            ctx(&src, &mid, "cut"),
+            outcome(None),
+            "policy".into(),
+            &ProbeOptions::default(),
+        );
         assert!(r1.error.is_none(), "{:?}", r1.error);
         assert!(r1.derived_from.is_empty());
         assert!(Path::new(r1.sidecar.as_ref().unwrap()).exists());
 
         fs::write(&fin, b"final").unwrap();
-        let r2 = j.record(ctx(&mid, &fin, "join"), outcome(None), "policy".into(), &ProbeOptions::default());
+        let r2 = j.record(
+            ctx(&mid, &fin, "join"),
+            outcome(None),
+            "policy".into(),
+            &ProbeOptions::default(),
+        );
         let id1 = r1.id.clone().unwrap();
         assert_eq!(r2.derived_from, vec![format!("main <- {id1}")]);
 
         // A failed job is recorded but gets no sidecar.
-        let r3 = j.record(ctx(&src, &dir.join("x.mp4"), "bad"), outcome(Some("boom")), "p".into(), &ProbeOptions::default());
+        let r3 = j.record(
+            ctx(&src, &dir.join("x.mp4"), "bad"),
+            outcome(Some("boom")),
+            "p".into(),
+            &ProbeOptions::default(),
+        );
         assert!(r3.sidecar.is_none());
         let failed = j.load(r3.id.as_ref().unwrap()).unwrap();
         assert_eq!(failed.status, JobStatus::Failed);
@@ -1190,10 +1220,16 @@ mod tests {
         let rec2 = j.find_by_output(&fin.to_string_lossy()).unwrap();
         assert_eq!(Some(rec2.id.clone()), r2.id);
         assert!(rec2.request.get("job").is_none(), "job meta is stored separately");
-        assert_eq!(rec2.inputs[0].sha256.as_deref(), Some(sha256_file(&mid).unwrap().as_str()));
+        assert_eq!(
+            rec2.inputs[0].sha256.as_deref(),
+            Some(sha256_file(&mid).unwrap().as_str())
+        );
 
         let chain = j.lineage(rec2);
-        assert_eq!(chain.iter().map(|r| r.job.label.clone().unwrap()).collect::<Vec<_>>(), ["cut", "join"]);
+        assert_eq!(
+            chain.iter().map(|r| r.job.label.clone().unwrap()).collect::<Vec<_>>(),
+            ["cut", "join"]
+        );
         let md = render_markdown(&chain);
         assert!(md.contains("## Step 2: join") && md.contains("made by step 1"), "{md}");
         assert!(md.contains("\"vignette\": true"));
@@ -1202,15 +1238,33 @@ mod tests {
         assert_eq!(all.len(), 3);
         let listed = filter_summaries(all.clone(), Some("JOIN"), None, None, 10);
         assert_eq!(listed.len(), 1);
-        assert_eq!(filter_summaries(all.clone(), None, None, Some(JobStatus::Failed), 10).len(), 1);
+        assert_eq!(
+            filter_summaries(all.clone(), None, None, Some(JobStatus::Failed), 10).len(),
+            1
+        );
         assert_eq!(filter_summaries(all, None, Some("g"), None, 2).len(), 2);
         fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn meta_is_checked() {
-        assert!(JobMeta { label: Some("a\nb".into()), ..JobMeta::default() }.check().is_err());
-        assert!(JobMeta { notes: Some("line 1\nline 2".into()), ..JobMeta::default() }.check().is_ok());
-        assert!(JobMeta { group: Some("x".repeat(201)), ..JobMeta::default() }.check().is_err());
+        assert!(JobMeta {
+            label: Some("a\nb".into()),
+            ..JobMeta::default()
+        }
+        .check()
+        .is_err());
+        assert!(JobMeta {
+            notes: Some("line 1\nline 2".into()),
+            ..JobMeta::default()
+        }
+        .check()
+        .is_ok());
+        assert!(JobMeta {
+            group: Some("x".repeat(201)),
+            ..JobMeta::default()
+        }
+        .check()
+        .is_err());
     }
 }

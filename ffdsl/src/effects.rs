@@ -43,7 +43,10 @@ use crate::filter_graph::{FilterGraph, FilterNode};
 /// Effects applied to the main video/audio. Every field is optional; an
 /// empty `Effects` means no filtering at all.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "schema", derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)
+)]
 #[cfg_attr(feature = "schema", serde(default, deny_unknown_fields))]
 pub struct Effects {
     /// Fit the picture into an exact frame size, e.g. 1920x1080, or 1080x1920
@@ -94,7 +97,10 @@ pub struct Effects {
 
 /// Audio effects.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "schema", derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)
+)]
 #[cfg_attr(feature = "schema", serde(default, deny_unknown_fields))]
 pub struct AudioEffects {
     /// Change volume by this many decibels (-30 to +30). -6 is roughly half
@@ -122,7 +128,10 @@ pub struct AudioEffects {
 
 /// Fit the picture into a fixed frame.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "schema", derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)
+)]
 #[cfg_attr(feature = "schema", serde(deny_unknown_fields))]
 pub struct Fit {
     /// Frame width in pixels (even number, 16-7680).
@@ -140,7 +149,10 @@ pub struct Fit {
 
 /// How [`Fit`] handles an aspect-ratio mismatch.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "schema", derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)
+)]
 #[cfg_attr(feature = "schema", serde(rename_all = "snake_case"))]
 pub enum FitMode {
     /// Scale to fit inside the frame and fill the rest with solid bars.
@@ -156,7 +168,10 @@ pub enum FitMode {
 
 /// Rotation or flip.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "schema", derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)
+)]
 #[cfg_attr(feature = "schema", serde(rename_all = "snake_case"))]
 pub enum Rotate {
     /// 90 degrees clockwise.
@@ -173,7 +188,10 @@ pub enum Rotate {
 
 /// Colour adjustments. Omitted fields stay neutral.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "schema", derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)
+)]
 #[cfg_attr(feature = "schema", serde(default, deny_unknown_fields))]
 pub struct ColorAdjust {
     /// -1 to 1 (0 = unchanged). Small values like 0.05 are already visible.
@@ -188,7 +206,10 @@ pub struct ColorAdjust {
 
 /// A colour look.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "schema", derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)
+)]
 #[cfg_attr(feature = "schema", serde(rename_all = "snake_case"))]
 pub enum Look {
     /// Greyscale.
@@ -199,7 +220,10 @@ pub enum Look {
 
 /// Effect strength.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "schema", derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)
+)]
 #[cfg_attr(feature = "schema", serde(rename_all = "snake_case"))]
 pub enum Strength {
     /// Subtle.
@@ -212,7 +236,10 @@ pub enum Strength {
 
 /// A text overlay.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "schema", derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)
+)]
 #[cfg_attr(feature = "schema", serde(deny_unknown_fields))]
 pub struct TextOverlay {
     /// The text (up to 500 characters; one line).
@@ -240,7 +267,10 @@ pub struct TextOverlay {
 
 /// Placement of text or an image overlay.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "schema", derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)
+)]
 #[cfg_attr(feature = "schema", serde(rename_all = "snake_case"))]
 pub enum Position {
     /// Top centre.
@@ -262,7 +292,10 @@ pub enum Position {
 
 /// An image placed over the video (watermark, logo, bug).
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "schema", derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)
+)]
 #[cfg_attr(feature = "schema", serde(deny_unknown_fields))]
 pub struct ImageOverlay {
     /// Absolute path of the image (PNG with transparency works best).
@@ -283,7 +316,10 @@ pub struct ImageOverlay {
 
 /// A separate audio file used with the video.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "schema", derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)
+)]
 #[cfg_attr(feature = "schema", serde(deny_unknown_fields))]
 pub struct AudioTrack {
     /// Absolute path of the audio file (or a video file whose audio is used).
@@ -299,7 +335,10 @@ pub struct AudioTrack {
 
 /// How an [`AudioTrack`] combines with the original audio.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "schema", derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)
+)]
 #[cfg_attr(feature = "schema", serde(rename_all = "snake_case"))]
 pub enum AudioTrackMode {
     /// Play both together.
@@ -313,7 +352,10 @@ pub enum AudioTrackMode {
 /// lensfun database (e.g. make "Canon", model "Canon EOS 5D Mark III",
 /// lens "Canon EF 24-70mm f/2.8L II USM").
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "schema", derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)
+)]
 #[cfg_attr(feature = "schema", serde(deny_unknown_fields))]
 pub struct LensCorrection {
     /// Camera maker.
@@ -334,7 +376,10 @@ pub struct LensCorrection {
 /// A frei0r video plugin (see the server's component list for what is
 /// installed).
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "schema", derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)
+)]
 #[cfg_attr(feature = "schema", serde(deny_unknown_fields))]
 pub struct VideoPlugin {
     /// Plugin name, e.g. "glow", "cartoon", "vertigo".
@@ -347,7 +392,10 @@ pub struct VideoPlugin {
 
 /// A LADSPA audio plugin.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "schema", derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)
+)]
 #[cfg_attr(feature = "schema", serde(deny_unknown_fields))]
 pub struct AudioPlugin {
     /// Library name (file name without extension), e.g. "cmt".
@@ -516,18 +564,24 @@ fn parse_color(field: &str, value: &str) -> Result<String, EffectsError> {
     } else if !value.is_empty() && value.len() <= 32 && value.chars().all(|c| c.is_ascii_alphabetic()) {
         return Ok(value.to_ascii_lowercase());
     }
-    err(format!("{field} {value:?} must be a colour name like \"white\" or \"#RRGGBB\""))
+    err(format!(
+        "{field} {value:?} must be a colour name like \"white\" or \"#RRGGBB\""
+    ))
 }
 
 /// Plugin and library names: a bare name, never a path.
 fn check_name(field: &str, value: &str) -> Result<(), EffectsError> {
     let ok = (1..=64).contains(&value.len())
-        && value.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '+'))
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '+'))
         && !value.starts_with('.');
     if ok {
         Ok(())
     } else {
-        err(format!("{field} {value:?} must be a plain name (letters, digits, _ - . +), not a path"))
+        err(format!(
+            "{field} {value:?} must be a plain name (letters, digits, _ - . +), not a path"
+        ))
     }
 }
 
@@ -623,7 +677,9 @@ impl Effects {
                 return err(format!("text[{i}].text must be 1-500 characters"));
             }
             if t.text.chars().any(char::is_control) {
-                return err(format!("text[{i}].text must be a single line without control characters"));
+                return err(format!(
+                    "text[{i}].text must be a single line without control characters"
+                ));
             }
             if let Some(size) = t.size {
                 if !(8..=400).contains(&size) {
@@ -786,7 +842,10 @@ fn fit_into(b: &mut Builder, cur: &mut String, fit: &Fit) -> Result<(), EffectsE
         FitMode::Crop => {
             b.chain(
                 cur,
-                node("scale").arg("w", &w).arg("h", &h).arg("force_original_aspect_ratio", "increase"),
+                node("scale")
+                    .arg("w", &w)
+                    .arg("h", &h)
+                    .arg("force_original_aspect_ratio", "increase"),
                 "v",
             );
             b.chain(cur, node("crop").arg("w", &w).arg("h", &h), "v");
@@ -800,7 +859,10 @@ fn fit_into(b: &mut Builder, cur: &mut String, fit: &Fit) -> Result<(), EffectsE
             let mut fg = parts[1].clone();
             b.chain(
                 &mut bg,
-                node("scale").arg("w", &w).arg("h", &h).arg("force_original_aspect_ratio", "increase"),
+                node("scale")
+                    .arg("w", &w)
+                    .arg("h", &h)
+                    .arg("force_original_aspect_ratio", "increase"),
                 "v",
             );
             b.chain(&mut bg, node("crop").arg("w", &w).arg("h", &h), "v");
@@ -815,7 +877,9 @@ fn fit_into(b: &mut Builder, cur: &mut String, fit: &Fit) -> Result<(), EffectsE
                 "v",
             );
             *cur = b.add(
-                node("overlay").arg("x", "(main_w-overlay_w)/2").arg("y", "(main_h-overlay_h)/2"),
+                node("overlay")
+                    .arg("x", "(main_w-overlay_w)/2")
+                    .arg("y", "(main_h-overlay_h)/2"),
                 &[bg.as_str(), fg.as_str()],
                 "v",
             );
@@ -995,7 +1059,11 @@ pub fn plan_with(effects: &Effects, comp: &Composition, res: &Resources) -> Resu
     if effects.reverse {
         match source_len {
             Some(len) if len <= 60.0 => {}
-            Some(len) => return err(format!("reverse needs the whole clip in memory; allowed up to 60 s, this is {len:.0} s. Trim it first.")),
+            Some(len) => {
+                return err(format!(
+                    "reverse needs the whole clip in memory; allowed up to 60 s, this is {len:.0} s. Trim it first."
+                ))
+            }
             None => return err("reverse needs a known source duration"),
         }
     }
@@ -1097,7 +1165,9 @@ pub fn plan_with(effects: &Effects, comp: &Composition, res: &Resources) -> Resu
                 let mut ac = b.add(node("aresample").arg("osr", "48000"), &[src.as_str()], "a");
                 b.chain(
                     &mut ac,
-                    node("aformat").arg("sample_fmts", "fltp").arg("channel_layouts", "stereo"),
+                    node("aformat")
+                        .arg("sample_fmts", "fltp")
+                        .arg("channel_layouts", "stereo"),
                     "a",
                 );
                 concat_inputs.push(ac);
@@ -1105,7 +1175,10 @@ pub fn plan_with(effects: &Effects, comp: &Composition, res: &Resources) -> Resu
         }
         let refs: Vec<&str> = concat_inputs.iter().map(String::as_str).collect();
         let n = (append_count + 1).to_string();
-        let concat = node("concat").arg("n", n).arg("v", "1").arg("a", if all_have_audio { "1" } else { "0" });
+        let concat = node("concat")
+            .arg("n", n)
+            .arg("v", "1")
+            .arg("a", if all_have_audio { "1" } else { "0" });
         if all_have_audio {
             let vout = b.label("v");
             let aout = b.label("a");
@@ -1173,7 +1246,10 @@ pub fn plan_with(effects: &Effects, comp: &Composition, res: &Resources) -> Resu
             // vid.stab's own recommendation: a light sharpen after correcting.
             b.chain(
                 &mut cur,
-                node("unsharp").arg("luma_msize_x", "5").arg("luma_msize_y", "5").arg("luma_amount", "0.8"),
+                node("unsharp")
+                    .arg("luma_msize_x", "5")
+                    .arg("luma_msize_y", "5")
+                    .arg("luma_amount", "0.8"),
                 "v",
             );
         }
@@ -1319,14 +1395,27 @@ pub fn plan_with(effects: &Effects, comp: &Composition, res: &Resources) -> Resu
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let px = ((f64::from(fw) * ov.width_fraction.unwrap_or(0.15)).round() as u32).max(2);
             let src = format!("{overlay_index}:v");
-            let mut img = b.add(node("scale").arg("w", px.to_string()).arg("h", "-1"), &[src.as_str()], "o");
+            let mut img = b.add(
+                node("scale").arg("w", px.to_string()).arg("h", "-1"),
+                &[src.as_str()],
+                "o",
+            );
             b.chain(&mut img, node("format").arg("pix_fmts", "rgba"), "o");
             let opacity = ov.opacity.unwrap_or(1.0);
             if opacity < 1.0 {
                 b.chain(&mut img, node("colorchannelmixer").arg("aa", num(opacity)), "o");
             }
-            let (x, y) = place(ov.position.unwrap_or(Position::BottomRight), "overlay_w", "overlay_h", ov.margin.unwrap_or(24));
-            cur = b.add(node("overlay").arg("x", x).arg("y", y), &[cur.as_str(), img.as_str()], "v");
+            let (x, y) = place(
+                ov.position.unwrap_or(Position::BottomRight),
+                "overlay_w",
+                "overlay_h",
+                ov.margin.unwrap_or(24),
+            );
+            cur = b.add(
+                node("overlay").arg("x", x).arg("y", y),
+                &[cur.as_str(), img.as_str()],
+                "v",
+            );
         }
         for t in &effects.text {
             let (fk, fv) = font_arg();
@@ -1371,7 +1460,11 @@ pub fn plan_with(effects: &Effects, comp: &Composition, res: &Resources) -> Resu
             b.chain(&mut cur, n, "v");
         }
         if let Some(fi) = effects.fade_in {
-            b.chain(&mut cur, node("fade").arg("t", "in").arg("st", "0").arg("d", num(fi)), "v");
+            b.chain(
+                &mut cur,
+                node("fade").arg("t", "in").arg("st", "0").arg("d", num(fi)),
+                "v",
+            );
         }
         if let (Some(fo), Some(d)) = (effects.fade_out, output_duration) {
             b.chain(
@@ -1387,7 +1480,16 @@ pub fn plan_with(effects: &Effects, comp: &Composition, res: &Resources) -> Resu
     let mut has_audio = false;
     let mut audio_out: Option<String> = None;
     if !a.mute {
-        let replaced = matches!(comp.audio_track, Some((AudioTrack { mode: AudioTrackMode::Replace, .. }, _)));
+        let replaced = matches!(
+            comp.audio_track,
+            Some((
+                AudioTrack {
+                    mode: AudioTrackMode::Replace,
+                    ..
+                },
+                _
+            ))
+        );
         let mut cur: Option<String> = if replaced { None } else { aud.take() };
         if let Some(mut c) = cur.take() {
             if effects.reverse {
@@ -1456,14 +1558,21 @@ pub fn plan_with(effects: &Effects, comp: &Composition, res: &Resources) -> Resu
             if let Some(target) = a.loudness_lufs {
                 b.chain(
                     &mut c,
-                    node("loudnorm").arg("I", num(target)).arg("TP", "-1.5").arg("LRA", "11"),
+                    node("loudnorm")
+                        .arg("I", num(target))
+                        .arg("TP", "-1.5")
+                        .arg("LRA", "11"),
                     "a",
                 );
                 // loudnorm upsamples to 192 kHz internally.
                 b.chain(&mut c, node("aresample").arg("osr", "48000"), "a");
             }
             if let Some(fi) = effects.fade_in {
-                b.chain(&mut c, node("afade").arg("t", "in").arg("st", "0").arg("d", num(fi)), "a");
+                b.chain(
+                    &mut c,
+                    node("afade").arg("t", "in").arg("st", "0").arg("d", num(fi)),
+                    "a",
+                );
             }
             if let (Some(fo), Some(d)) = (effects.fade_out, output_duration) {
                 b.chain(
@@ -1491,7 +1600,11 @@ pub fn plan_with(effects: &Effects, comp: &Composition, res: &Resources) -> Resu
     let filter_complex = if b.nodes == 0 {
         None
     } else {
-        Some(b.graph.to_filter_complex().map_err(|e| EffectsError(format!("internal graph error: {e}")))?)
+        Some(
+            b.graph
+                .to_filter_complex()
+                .map_err(|e| EffectsError(format!("internal graph error: {e}")))?,
+        )
     };
     Ok(Plan {
         filter_complex,
@@ -1544,7 +1657,10 @@ mod tests {
         };
         let p = plan(&e, &Composition::single(video(1344, 768, 120.0, true))).unwrap();
         let fc = p.filter_complex.unwrap();
-        assert!(fc.starts_with("[0:v]scale=w=1920:h=1080:force_original_aspect_ratio=decrease"), "{fc}");
+        assert!(
+            fc.starts_with("[0:v]scale=w=1920:h=1080:force_original_aspect_ratio=decrease"),
+            "{fc}"
+        );
         assert!(fc.contains("pad=w=1920:h=1080"), "{fc}");
         assert_eq!(p.maps.len(), 2);
         assert_eq!(p.maps[1], "0:a");
@@ -1573,7 +1689,10 @@ mod tests {
             speed: Some(0.25),
             ..Effects::default()
         };
-        let fc = plan(&e, &Composition::single(video(640, 360, 10.0, true))).unwrap().filter_complex.unwrap();
+        let fc = plan(&e, &Composition::single(video(640, 360, 10.0, true)))
+            .unwrap()
+            .filter_complex
+            .unwrap();
         assert_eq!(fc.matches("atempo=tempo=0.5").count(), 2, "{fc}");
     }
 
@@ -1583,24 +1702,36 @@ mod tests {
             speed: Some(9.0),
             ..Effects::default()
         };
-        assert!(plan(&e, &Composition::single(video(640, 360, 10.0, true))).unwrap_err().0.contains("speed"));
+        assert!(plan(&e, &Composition::single(video(640, 360, 10.0, true)))
+            .unwrap_err()
+            .0
+            .contains("speed"));
         let e = Effects {
             fit: fit(1921, 1080, FitMode::Bars),
             ..Effects::default()
         };
-        assert!(plan(&e, &Composition::single(video(640, 360, 10.0, true))).unwrap_err().0.contains("even"));
+        assert!(plan(&e, &Composition::single(video(640, 360, 10.0, true)))
+            .unwrap_err()
+            .0
+            .contains("even"));
         let e = Effects {
             reverse: true,
             ..Effects::default()
         };
-        assert!(plan(&e, &Composition::single(video(640, 360, 120.0, true))).unwrap_err().0.contains("60"));
+        assert!(plan(&e, &Composition::single(video(640, 360, 120.0, true)))
+            .unwrap_err()
+            .0
+            .contains("60"));
         let e = Effects {
             fade_out: Some(5.0),
             ..Effects::default()
         };
         let mut unknown = video(640, 360, 1.0, true);
         unknown.duration_secs = None;
-        assert!(plan(&e, &Composition::single(unknown)).unwrap_err().0.contains("duration"));
+        assert!(plan(&e, &Composition::single(unknown))
+            .unwrap_err()
+            .0
+            .contains("duration"));
     }
 
     #[test]
@@ -1617,7 +1748,10 @@ mod tests {
             }],
             ..Effects::default()
         };
-        let fc = plan(&e, &Composition::single(video(640, 360, 10.0, false))).unwrap().filter_complex.unwrap();
+        let fc = plan(&e, &Composition::single(video(640, 360, 10.0, false)))
+            .unwrap()
+            .filter_complex
+            .unwrap();
         assert!(fc.contains(r"text=\'a:b\, c\; \[x\] it\'\\\'\'s 100%\'"), "{fc}");
         assert!(fc.contains("fontcolor=0xFF8800"), "{fc}");
         assert!(fc.contains("expansion=none"), "{fc}");
@@ -1683,7 +1817,10 @@ mod tests {
         assert!(!after_concat.contains("gblur"), "{fc}");
 
         // Crop and stretch: no bars either.
-        for (mode, marker) in [(FitMode::Crop, "crop=w=1080:h=1920"), (FitMode::Stretch, "scale=w=1080:h=1920[")] {
+        for (mode, marker) in [
+            (FitMode::Crop, "crop=w=1080:h=1920"),
+            (FitMode::Stretch, "scale=w=1080:h=1920["),
+        ] {
             let e = Effects {
                 fit: fit(1080, 1920, mode),
                 ..Effects::default()
@@ -1756,24 +1893,59 @@ mod tests {
     fn optional_components_are_refused_without_resources() {
         let comp = Composition::single(video(1920, 1080, 10.0, true));
         let cases: Vec<(Effects, &str)> = vec![
-            (Effects { stabilise: Some(Strength::Medium), ..Effects::default() }, "vid.stab"),
             (
                 Effects {
-                    lens_correction: Some(LensCorrection { make: "Canon".into(), model: "X".into(), ..LensCorrection::default() }),
+                    stabilise: Some(Strength::Medium),
+                    ..Effects::default()
+                },
+                "vid.stab",
+            ),
+            (
+                Effects {
+                    lens_correction: Some(LensCorrection {
+                        make: "Canon".into(),
+                        model: "X".into(),
+                        ..LensCorrection::default()
+                    }),
                     ..Effects::default()
                 },
                 "lensfun",
             ),
-            (Effects { hdr_to_sdr: true, ..Effects::default() }, "libplacebo"),
-            (Effects { video_plugins: vec![VideoPlugin { name: "glow".into(), params: None }], ..Effects::default() }, "frei0r"),
             (
-                Effects { audio: AudioEffects { pitch_semitones: Some(2.0), ..AudioEffects::default() }, ..Effects::default() },
+                Effects {
+                    hdr_to_sdr: true,
+                    ..Effects::default()
+                },
+                "libplacebo",
+            ),
+            (
+                Effects {
+                    video_plugins: vec![VideoPlugin {
+                        name: "glow".into(),
+                        params: None,
+                    }],
+                    ..Effects::default()
+                },
+                "frei0r",
+            ),
+            (
+                Effects {
+                    audio: AudioEffects {
+                        pitch_semitones: Some(2.0),
+                        ..AudioEffects::default()
+                    },
+                    ..Effects::default()
+                },
                 "rubberband",
             ),
             (
                 Effects {
                     audio: AudioEffects {
-                        plugins: vec![AudioPlugin { library: "cmt".into(), plugin: "amp".into(), controls: None }],
+                        plugins: vec![AudioPlugin {
+                            library: "cmt".into(),
+                            plugin: "amp".into(),
+                            controls: None,
+                        }],
                         ..AudioEffects::default()
                     },
                     ..Effects::default()
@@ -1790,44 +1962,84 @@ mod tests {
 
     #[test]
     fn stabilise_adds_an_analysis_pass_and_corrects_first() {
-        let comp = Composition { max_duration: Some(4.0), ..Composition::single(video(1920, 1080, 10.0, true)) };
-        let fx = Effects { stabilise: Some(Strength::Strong), speed: Some(2.0), ..Effects::default() };
+        let comp = Composition {
+            max_duration: Some(4.0),
+            ..Composition::single(video(1920, 1080, 10.0, true))
+        };
+        let fx = Effects {
+            stabilise: Some(Strength::Strong),
+            speed: Some(2.0),
+            ..Effects::default()
+        };
         let p = plan_with(&fx, &comp, &with_all()).unwrap();
         assert_eq!(p.pre_passes.len(), 1);
         let pass = &p.pre_passes[0];
-        assert!(pass.filter_complex.contains("vidstabdetect") && pass.filter_complex.contains("C:/Temp/ffdsl/stab.trf"));
+        assert!(
+            pass.filter_complex.contains("vidstabdetect") && pass.filter_complex.contains("C:/Temp/ffdsl/stab.trf")
+        );
         assert_eq!(pass.source_duration, Some(8.0));
         let g = p.filter_complex.unwrap();
         assert!(g.find("vidstabtransform").unwrap() < g.find("setpts").unwrap(), "{g}");
         // Not with append.
-        let comp = Composition { append: vec![video(1920, 1080, 2.0, true)], ..Composition::single(video(1920, 1080, 10.0, true)) };
+        let comp = Composition {
+            append: vec![video(1920, 1080, 2.0, true)],
+            ..Composition::single(video(1920, 1080, 10.0, true))
+        };
         assert!(plan_with(&fx, &comp, &with_all()).unwrap_err().0.contains("append"));
     }
 
     #[test]
     fn plugins_must_be_installed_plain_names() {
         let comp = Composition::single(video(640, 360, 5.0, true));
-        let fx = |name: &str| Effects { video_plugins: vec![VideoPlugin { name: name.into(), params: Some("0.5|0.2".into()) }], ..Effects::default() };
-        let g = plan_with(&fx("glow"), &comp, &with_all()).unwrap().filter_complex.unwrap();
+        let fx = |name: &str| Effects {
+            video_plugins: vec![VideoPlugin {
+                name: name.into(),
+                params: Some("0.5|0.2".into()),
+            }],
+            ..Effects::default()
+        };
+        let g = plan_with(&fx("glow"), &comp, &with_all())
+            .unwrap()
+            .filter_complex
+            .unwrap();
         assert!(g.contains("frei0r=filter_name=glow:filter_params="), "{g}");
         let e = plan_with(&fx("vertigo"), &comp, &with_all()).unwrap_err().0;
         assert!(e.contains("installed: glow, cartoon"), "{e}");
         for bad in ["../evil", "C:/x/glow", "glow;movie", ""] {
             assert!(plan_with(&fx(bad), &comp, &with_all()).is_err(), "{bad}");
         }
-        let bad_params = Effects { video_plugins: vec![VideoPlugin { name: "glow".into(), params: Some("1:movie=x".into()) }], ..Effects::default() };
+        let bad_params = Effects {
+            video_plugins: vec![VideoPlugin {
+                name: "glow".into(),
+                params: Some("1:movie=x".into()),
+            }],
+            ..Effects::default()
+        };
         assert!(plan_with(&bad_params, &comp, &with_all()).is_err());
     }
 
     #[test]
     fn rubberband_does_speed_and_pitch_in_one_pass() {
         let comp = Composition::single(video(640, 360, 5.0, true));
-        let fx = Effects { speed: Some(1.5), audio: AudioEffects { pitch_semitones: Some(12.0), ..AudioEffects::default() }, ..Effects::default() };
+        let fx = Effects {
+            speed: Some(1.5),
+            audio: AudioEffects {
+                pitch_semitones: Some(12.0),
+                ..AudioEffects::default()
+            },
+            ..Effects::default()
+        };
         let g = plan_with(&fx, &comp, &with_all()).unwrap().filter_complex.unwrap();
-        assert!(g.contains("rubberband=tempo=1.5:pitch=2:formant=preserved:pitchq=quality"), "{g}");
+        assert!(
+            g.contains("rubberband=tempo=1.5:pitch=2:formant=preserved:pitchq=quality"),
+            "{g}"
+        );
         assert!(!g.contains("atempo"));
         // Without rubberband, speed still works with atempo.
-        let fx = Effects { speed: Some(1.5), ..Effects::default() };
+        let fx = Effects {
+            speed: Some(1.5),
+            ..Effects::default()
+        };
         assert!(plan(&fx, &comp).unwrap().filter_complex.unwrap().contains("atempo"));
     }
 
@@ -1848,8 +2060,10 @@ mod tests {
         let p = plan_with(&fx, &comp, &with_all()).unwrap();
         assert!(p.needs_vulkan);
         let g = p.filter_complex.unwrap();
-        assert!(g.contains("C:/ffdsl/lensfun/version_1") && g.contains("libplacebo"), "{g}");
+        assert!(
+            g.contains("C:/ffdsl/lensfun/version_1") && g.contains("libplacebo"),
+            "{g}"
+        );
         assert!(g.find("lensfun").unwrap() < g.find("libplacebo").unwrap());
     }
-
 }

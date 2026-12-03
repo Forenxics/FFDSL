@@ -351,16 +351,66 @@ pub struct WhisperModel {
 /// English-only (a little better for English); `q5_0`/`q5_1` are quantised
 /// (smaller, nearly as accurate).
 pub const WHISPER_MODELS: &[WhisperModel] = &[
-    WhisperModel { name: "tiny", file: "ggml-tiny.bin", size: 77_691_713, sha256: "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21" },
-    WhisperModel { name: "tiny.en", file: "ggml-tiny.en.bin", size: 77_704_715, sha256: "921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f" },
-    WhisperModel { name: "base", file: "ggml-base.bin", size: 147_951_465, sha256: "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe" },
-    WhisperModel { name: "base.en", file: "ggml-base.en.bin", size: 147_964_211, sha256: "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002" },
-    WhisperModel { name: "small", file: "ggml-small.bin", size: 487_601_967, sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b" },
-    WhisperModel { name: "small.en", file: "ggml-small.en.bin", size: 487_614_201, sha256: "c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d" },
-    WhisperModel { name: "medium-q5_0", file: "ggml-medium-q5_0.bin", size: 539_212_467, sha256: "19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f" },
-    WhisperModel { name: "medium.en-q5_0", file: "ggml-medium.en-q5_0.bin", size: 539_225_533, sha256: "76733e26ad8fe1c7a5bf7531a9d41917b2adc0f20f2e4f5531688a8c6cd88eb0" },
-    WhisperModel { name: "large-v3-turbo-q5_0", file: "ggml-large-v3-turbo-q5_0.bin", size: 574_041_195, sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2" },
-    WhisperModel { name: "large-v3-turbo", file: "ggml-large-v3-turbo.bin", size: 1_624_555_275, sha256: "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69" },
+    WhisperModel {
+        name: "tiny",
+        file: "ggml-tiny.bin",
+        size: 77_691_713,
+        sha256: "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
+    },
+    WhisperModel {
+        name: "tiny.en",
+        file: "ggml-tiny.en.bin",
+        size: 77_704_715,
+        sha256: "921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f",
+    },
+    WhisperModel {
+        name: "base",
+        file: "ggml-base.bin",
+        size: 147_951_465,
+        sha256: "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+    },
+    WhisperModel {
+        name: "base.en",
+        file: "ggml-base.en.bin",
+        size: 147_964_211,
+        sha256: "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002",
+    },
+    WhisperModel {
+        name: "small",
+        file: "ggml-small.bin",
+        size: 487_601_967,
+        sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+    },
+    WhisperModel {
+        name: "small.en",
+        file: "ggml-small.en.bin",
+        size: 487_614_201,
+        sha256: "c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d",
+    },
+    WhisperModel {
+        name: "medium-q5_0",
+        file: "ggml-medium-q5_0.bin",
+        size: 539_212_467,
+        sha256: "19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f",
+    },
+    WhisperModel {
+        name: "medium.en-q5_0",
+        file: "ggml-medium.en-q5_0.bin",
+        size: 539_225_533,
+        sha256: "76733e26ad8fe1c7a5bf7531a9d41917b2adc0f20f2e4f5531688a8c6cd88eb0",
+    },
+    WhisperModel {
+        name: "large-v3-turbo-q5_0",
+        file: "ggml-large-v3-turbo-q5_0.bin",
+        size: 574_041_195,
+        sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
+    },
+    WhisperModel {
+        name: "large-v3-turbo",
+        file: "ggml-large-v3-turbo.bin",
+        size: 1_624_555_275,
+        sha256: "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
+    },
 ];
 
 const WHISPER_BASE_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/";
@@ -399,7 +449,10 @@ fn plugin_names(dir: &Path) -> Vec<String> {
         .map(|e| e.path())
         .filter(|p| p.is_file() && plugin_ext(p))
         .filter_map(|p| p.file_stem().and_then(|s| s.to_str()).map(str::to_string))
-        .filter(|n| n.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '+')))
+        .filter(|n| {
+            n.chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '+'))
+        })
         .collect();
     names.sort();
     names.dedup();
@@ -522,8 +575,17 @@ fn script_runtime(s: &ComponentSettings, c: Component) -> Result<(), String> {
         let _ = fs::remove_file(&script);
         result.map(|_| ()).map_err(|e| {
             let text = e.to_string();
-            let line = text.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("test failed").trim();
-            let runtime = if c == Component::Avisynth { "AviSynth+" } else { "VapourSynth" };
+            let line = text
+                .lines()
+                .rev()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or("test failed")
+                .trim();
+            let runtime = if c == Component::Avisynth {
+                "AviSynth+"
+            } else {
+                "VapourSynth"
+            };
             format!(
                 "{runtime} didn't open a test script ({line}); is it installed? (ffdsl-mcp install {})",
                 c.name()
@@ -618,7 +680,14 @@ pub fn status(s: &ComponentSettings, hw_setting: &HwSetting) -> (Vec<ComponentSt
                 // Only test the GPU when it matters (enabled and present).
                 if enabled && in_ff {
                     let vk = hw::available(hw_setting).contains(&HwFamily::Vulkan);
-                    (vk, if vk { "Vulkan GPU ok".into() } else { "needs a Vulkan GPU that passes the GPU test".into() })
+                    (
+                        vk,
+                        if vk {
+                            "Vulkan GPU ok".into()
+                        } else {
+                            "needs a Vulkan GPU that passes the GPU test".into()
+                        },
+                    )
                 } else {
                     (true, "built into ffmpeg; also needs a working Vulkan GPU".into())
                 }
@@ -716,7 +785,17 @@ fn sha256_file(path: &Path) -> Result<String, String> {
 fn download(url: &str, dest: &Path, expected: Option<&str>) -> Result<String, String> {
     let part = dest.with_extension("part");
     let status = Command::new("curl")
-        .args(["-fL", "--proto", "=https", "--proto-redir", "=https", "--retry", "2", "--progress-bar", "-o"])
+        .args([
+            "-fL",
+            "--proto",
+            "=https",
+            "--proto-redir",
+            "=https",
+            "--retry",
+            "2",
+            "--progress-bar",
+            "-o",
+        ])
         .arg(&part)
         .arg(url)
         .status()
@@ -729,7 +808,9 @@ fn download(url: &str, dest: &Path, expected: Option<&str>) -> Result<String, St
     if let Some(want) = expected {
         if !got.eq_ignore_ascii_case(want) {
             let _ = fs::remove_file(&part);
-            return Err(format!("SHA-256 mismatch for {url}: expected {want}, got {got}. Nothing was installed."));
+            return Err(format!(
+                "SHA-256 mismatch for {url}: expected {want}, got {got}. Nothing was installed."
+            ));
         }
     }
     fs::rename(&part, dest).map_err(|e| format!("{}: {e}", dest.display()))?;
@@ -800,7 +881,11 @@ fn install_frei0r(dir: &Path) -> Result<(), String> {
     let staging = dir.join("frei0r.new");
     let _ = fs::remove_dir_all(&staging);
     fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
-    let archive = dir.join(if d.url.ends_with(".zip") { "frei0r.zip" } else { "frei0r.tar.gz" });
+    let archive = dir.join(if d.url.ends_with(".zip") {
+        "frei0r.zip"
+    } else {
+        "frei0r.tar.gz"
+    });
     download(d.url, &archive, Some(d.sha256))?;
     println!("SHA-256 verified.");
     extract(&archive, &staging)?;
@@ -824,14 +909,24 @@ fn install_whisper(dir: &Path, model: &str) -> Result<(), String> {
     let m = whisper_model(model).ok_or_else(|| {
         format!(
             "unknown whisper model {model:?}; choose one of: {}",
-            WHISPER_MODELS.iter().map(|m| format!("{} ({})", m.name, mib(m.size))).collect::<Vec<_>>().join(", ")
+            WHISPER_MODELS
+                .iter()
+                .map(|m| format!("{} ({})", m.name, mib(m.size)))
+                .collect::<Vec<_>>()
+                .join(", ")
         )
     })?;
     let wdir = dir.join("whisper");
     fs::create_dir_all(&wdir).map_err(|e| e.to_string())?;
     for (what, file, size, sha, base) in [
         ("model", m.file, m.size, m.sha256, WHISPER_BASE_URL),
-        ("voice-activity model", VAD_MODEL.file, VAD_MODEL.size, VAD_MODEL.sha256, VAD_BASE_URL),
+        (
+            "voice-activity model",
+            VAD_MODEL.file,
+            VAD_MODEL.size,
+            VAD_MODEL.sha256,
+            VAD_BASE_URL,
+        ),
     ] {
         let dest = wdir.join(file);
         if dest.is_file() && sha256_file(&dest).is_ok_and(|h| h == sha) {
@@ -872,8 +967,11 @@ fn install_lensfun(dir: &Path) -> Result<(), String> {
     if count == 0 {
         return Err("the database archive contained no XML files".into());
     }
-    fs::write(staging.join("INSTALLED.txt"), format!("lensfun db version 2\nsource: {LENSFUN_DB_URL}\nsha256: {sha}\n"))
-        .map_err(|e| e.to_string())?;
+    fs::write(
+        staging.join("INSTALLED.txt"),
+        format!("lensfun db version 2\nsource: {LENSFUN_DB_URL}\nsha256: {sha}\n"),
+    )
+    .map_err(|e| e.to_string())?;
     replace_dir(&staging, &dir.join("lensfun"))?;
     println!("Installed {count} lensfun database files (SHA-256 {sha}).");
     Ok(())
@@ -886,7 +984,14 @@ fn install_with_winget(id: &str, name: &str, url: &str) -> Result<(), String> {
     }
     println!("Installing {name} with winget (id {id}). The installer may ask for administrator rights.");
     let status = Command::new("winget")
-        .args(["install", "--id", id, "--exact", "--accept-package-agreements", "--accept-source-agreements"])
+        .args([
+            "install",
+            "--id",
+            id,
+            "--exact",
+            "--accept-package-agreements",
+            "--accept-source-agreements",
+        ])
         .status()
         .map_err(|e| format!("could not run winget: {e}. Install {name} from {url}."))?;
     if status.success() {
@@ -912,7 +1017,11 @@ fn install(settings: &ComponentSettings, c: Component, arg: Option<&str>) -> Res
             println!(
                 "{} is built into ffmpeg ({}): nothing to download.",
                 c.name(),
-                if in_ffmpeg(c) { "present in your build" } else { "NOT in your build; install a full ffmpeg build" }
+                if in_ffmpeg(c) {
+                    "present in your build"
+                } else {
+                    "NOT in your build; install a full ffmpeg build"
+                }
             );
         }
         Component::Frei0r => install_frei0r(&dir)?,
@@ -944,9 +1053,15 @@ fn print_status(settings: &ComponentSettings) {
     let (rows, _) = status(settings, &HwSetting::Auto);
     println!(
         "Components folder: {}",
-        settings.dir.as_ref().map_or("(none)".into(), |d| d.display().to_string())
+        settings
+            .dir
+            .as_ref()
+            .map_or("(none)".into(), |d| d.display().to_string())
     );
-    println!("{:<12} {:<8} {:<7} {:<9} {:<6}  detail", "component", "enabled", "ffmpeg", "installed", "usable");
+    println!(
+        "{:<12} {:<8} {:<7} {:<9} {:<6}  detail",
+        "component", "enabled", "ffmpeg", "installed", "usable"
+    );
     for r in rows {
         println!(
             "{:<12} {:<8} {:<7} {:<9} {:<6}  {}",
@@ -1060,7 +1175,11 @@ mod tests {
 
     #[test]
     fn pinned_hashes_look_like_sha256() {
-        let all = WHISPER_MODELS.iter().map(|m| m.sha256).chain([VAD_MODEL.sha256]).chain(frei0r_download().map(|d| d.sha256));
+        let all = WHISPER_MODELS
+            .iter()
+            .map(|m| m.sha256)
+            .chain([VAD_MODEL.sha256])
+            .chain(frei0r_download().map(|d| d.sha256));
         for h in all {
             assert_eq!(h.len(), 64);
             assert!(h.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));

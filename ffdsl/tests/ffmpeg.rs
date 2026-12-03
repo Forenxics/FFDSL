@@ -192,5 +192,8 @@ async fn probe_of_missing_file_is_a_clean_error() {
     let err = ffdsl::probe_with("definitely-missing-file.mp4", ProbeOptions::default())
         .await
         .unwrap_err();
-    assert!(matches!(err, FfmpegError::NonZeroExit { program: "ffprobe", .. }), "{err}");
+    assert!(
+        matches!(err, FfmpegError::NonZeroExit { program: "ffprobe", .. }),
+        "{err}"
+    );
 }

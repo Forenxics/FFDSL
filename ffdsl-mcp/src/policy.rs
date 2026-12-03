@@ -44,14 +44,11 @@ use crate::hw::{self, HwFamily, HwSetting};
 /// (`m3u8`, `txt`, `ffconcat`, ...), which make ffmpeg read other files.
 pub const MEDIA_EXTENSIONS: &[&str] = &[
     // video
-    "mp4", "m4v", "mov", "mkv", "webm", "avi", "flv", "wmv", "mpg", "mpeg", "ts", "m2ts", "mts",
-    "3gp", "ogv", "mxf", "vob", "y4m",
-    // audio
-    "mp3", "m4a", "aac", "wav", "flac", "ogg", "oga", "opus", "wma", "aif", "aiff", "ac3", "eac3",
-    "mka", "amr",
+    "mp4", "m4v", "mov", "mkv", "webm", "avi", "flv", "wmv", "mpg", "mpeg", "ts", "m2ts", "mts", "3gp", "ogv", "mxf",
+    "vob", "y4m", // audio
+    "mp3", "m4a", "aac", "wav", "flac", "ogg", "oga", "opus", "wma", "aif", "aiff", "ac3", "eac3", "mka", "amr",
     // images (single frames and `%03d` sequences)
-    "png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "avif",
-    // subtitles (as standalone streams)
+    "png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "avif", // subtitles (as standalone streams)
     "srt", "vtt", "ass", "ssa",
 ];
 
@@ -62,24 +59,109 @@ pub const MEDIA_EXTENSIONS: &[&str] = &[
 /// only transforms the streams it is given.
 pub const ALLOWED_FILTERS: &[&str] = &[
     // video geometry / timing
-    "scale", "crop", "pad", "fps", "framerate", "setpts", "setsar", "setdar", "transpose",
-    "hflip", "vflip", "rotate", "trim", "tpad", "reverse", "select", "zoompan", "tile",
-    "thumbnail", "minterpolate", "format", "null", "copy", "split", "setparams",
+    "scale",
+    "crop",
+    "pad",
+    "fps",
+    "framerate",
+    "setpts",
+    "setsar",
+    "setdar",
+    "transpose",
+    "hflip",
+    "vflip",
+    "rotate",
+    "trim",
+    "tpad",
+    "reverse",
+    "select",
+    "zoompan",
+    "tile",
+    "thumbnail",
+    "minterpolate",
+    "format",
+    "null",
+    "copy",
+    "split",
+    "setparams",
     // video combining
-    "overlay", "hstack", "vstack", "xstack", "concat", "blend", "xfade", "alphamerge",
+    "overlay",
+    "hstack",
+    "vstack",
+    "xstack",
+    "concat",
+    "blend",
+    "xfade",
+    "alphamerge",
     // video look
-    "fade", "drawbox", "drawgrid", "drawtext", "boxblur", "gblur", "smartblur", "unsharp", "eq",
-    "hue", "colorchannelmixer", "colorkey", "chromakey", "negate", "edgedetect", "vignette",
-    "noise", "delogo", "lutyuv", "lutrgb", "geq", "colorspace", "tonemap", "palettegen",
-    "paletteuse", "yadif", "bwdif", "hqdn3d", "nlmeans", "deblock",
+    "fade",
+    "drawbox",
+    "drawgrid",
+    "drawtext",
+    "boxblur",
+    "gblur",
+    "smartblur",
+    "unsharp",
+    "eq",
+    "hue",
+    "colorchannelmixer",
+    "colorkey",
+    "chromakey",
+    "negate",
+    "edgedetect",
+    "vignette",
+    "noise",
+    "delogo",
+    "lutyuv",
+    "lutrgb",
+    "geq",
+    "colorspace",
+    "tonemap",
+    "palettegen",
+    "paletteuse",
+    "yadif",
+    "bwdif",
+    "hqdn3d",
+    "nlmeans",
+    "deblock",
     // ffmpeg 9.1+: per-frame lattice palette (RGB→PAL8), HDR gain map
-    "latticepal", "gainmap",
+    "latticepal",
+    "gainmap",
     // audio
-    "atrim", "asetpts", "aresample", "aformat", "anull", "acopy", "asplit", "amix", "amerge",
-    "pan", "volume", "loudnorm", "dynaudnorm", "acompressor", "atempo", "afade", "acrossfade",
-    "adelay", "apad", "areverse", "aselect", "highpass", "lowpass", "bandpass", "equalizer",
-    "bass", "treble", "afftdn", "silenceremove", "channelsplit", "join", "aecho",
-    "showwaves", "showspectrum",
+    "atrim",
+    "asetpts",
+    "aresample",
+    "aformat",
+    "anull",
+    "acopy",
+    "asplit",
+    "amix",
+    "amerge",
+    "pan",
+    "volume",
+    "loudnorm",
+    "dynaudnorm",
+    "acompressor",
+    "atempo",
+    "afade",
+    "acrossfade",
+    "adelay",
+    "apad",
+    "areverse",
+    "aselect",
+    "highpass",
+    "lowpass",
+    "bandpass",
+    "equalizer",
+    "bass",
+    "treble",
+    "afftdn",
+    "silenceremove",
+    "channelsplit",
+    "join",
+    "aecho",
+    "showwaves",
+    "showspectrum",
 ];
 
 /// Where an input comes from, after validation.
@@ -244,7 +326,11 @@ impl Policy {
             "paths: absolute, media extensions only, inside {dirs}; URL inputs: {}; filter_complex: {}; \
              hardware filters: {}; {}; run timeout: {}; probe timeout: {}",
             if self.allow_urls { "allowed" } else { "disabled" },
-            if self.allow_filter_complex { "allowed (allowlisted filters)" } else { "disabled" },
+            if self.allow_filter_complex {
+                "allowed (allowlisted filters)"
+            } else {
+                "disabled"
+            },
             self.hw.describe(),
             self.components.describe(),
             secs(self.run_timeout),
@@ -347,7 +433,9 @@ impl Policy {
     pub fn check_output_ext(&self, raw: &str, extensions: Option<&[&str]>) -> Result<PathBuf, String> {
         Self::check_common("output", raw)?;
         if !is_local_path(raw) {
-            return Err(format!("output {raw:?} must be a local file path, not a URL or protocol"));
+            return Err(format!(
+                "output {raw:?} must be a local file path, not a URL or protocol"
+            ));
         }
         let path = Path::new(raw);
         if !path.is_absolute() {
@@ -372,9 +460,12 @@ impl Policy {
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .ok_or_else(|| format!("output {raw:?} has no parent directory"))?;
-        let canonical_parent = parent
-            .canonicalize()
-            .map_err(|e| format!("output directory {} does not exist or can't be opened: {e}", parent.display()))?;
+        let canonical_parent = parent.canonicalize().map_err(|e| {
+            format!(
+                "output directory {} does not exist or can't be opened: {e}",
+                parent.display()
+            )
+        })?;
         if !self.within_allowed(&canonical_parent) {
             return Err(self.outside_message("output", path));
         }
@@ -404,9 +495,12 @@ impl Policy {
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .ok_or_else(|| format!("save_to {raw:?} has no parent directory"))?;
-        let canonical_parent = parent
-            .canonicalize()
-            .map_err(|e| format!("save_to directory {} does not exist or can't be opened: {e}", parent.display()))?;
+        let canonical_parent = parent.canonicalize().map_err(|e| {
+            format!(
+                "save_to directory {} does not exist or can't be opened: {e}",
+                parent.display()
+            )
+        })?;
         if !self.within_allowed(&canonical_parent) {
             return Err(self.outside_message("save_to", path));
         }
@@ -425,7 +519,11 @@ impl Policy {
     /// Scripts run code, so a script input needs its component turned on
     /// and its runtime working.
     fn check_script(&self, raw: &str, c: Component) -> Result<(), String> {
-        let kind = if c == Component::Avisynth { "an AviSynth+" } else { "a VapourSynth" };
+        let kind = if c == Component::Avisynth {
+            "an AviSynth+"
+        } else {
+            "a VapourSynth"
+        };
         if !self.components.enabled.contains(&c) {
             return Err(format!(
                 "input {raw:?} is {kind} script. Opening a script runs its code, so scripts are refused unless \
@@ -449,9 +547,7 @@ impl Policy {
         available: impl FnOnce() -> Vec<HwFamily>,
     ) -> Result<Option<HwFamily>, String> {
         if !self.allow_filter_complex {
-            return Err(
-                "filter_complex is disabled on this server (set FFDSL_ALLOW_FILTER_COMPLEX=1 to allow)".into(),
-            );
+            return Err("filter_complex is disabled on this server (set FFDSL_ALLOW_FILTER_COMPLEX=1 to allow)".into());
         }
         if has_control_chars(graph) {
             return Err("filter_complex contains control characters".into());
@@ -566,9 +662,7 @@ pub fn check_distinct(input: &Path, output: &Path) -> Result<(), String> {
 pub fn check_token(field: &str, value: &str) -> Result<(), String> {
     let ok = !value.is_empty()
         && value.len() <= 64
-        && value
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "._:+/-".contains(c));
+        && value.chars().all(|c| c.is_ascii_alphanumeric() || "._:+/-".contains(c));
     if ok {
         Ok(())
     } else {
@@ -587,7 +681,9 @@ pub fn check_crf(crf: u8) -> Result<(), String> {
     if crf <= 63 {
         Ok(())
     } else {
-        Err(format!("crf {crf} is out of range (0-51 for x264/x265, up to 63 for AV1/VP9)"))
+        Err(format!(
+            "crf {crf} is out of range (0-51 for x264/x265, up to 63 for AV1/VP9)"
+        ))
     }
 }
 
@@ -727,15 +823,26 @@ mod tests {
         for bad in ["", "   ", "-", "pipe:0", "-i", "in.mp4", "a\u{7}b.mp4"] {
             assert!(p.check_input(bad).is_err(), "{bad:?} should be rejected");
         }
-        assert!(p.check_input(&s(&dir.join("notes.txt"))).unwrap_err().contains("extension"));
-        assert!(p.check_input(&s(&dir.join("missing.mp4"))).unwrap_err().contains("cannot be opened"));
+        assert!(p
+            .check_input(&s(&dir.join("notes.txt")))
+            .unwrap_err()
+            .contains("extension"));
+        assert!(p
+            .check_input(&s(&dir.join("missing.mp4")))
+            .unwrap_err()
+            .contains("cannot be opened"));
         fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn urls_and_protocols_need_opt_in() {
         let off = Policy::default();
-        for url in ["https://example.com/a.mp4", "concat:a.mp4|b.mp4", "file:/etc/passwd", "subfile,,start,0,end,1,,:/x"] {
+        for url in [
+            "https://example.com/a.mp4",
+            "concat:a.mp4|b.mp4",
+            "file:/etc/passwd",
+            "subfile,,start,0,end,1,,:/x",
+        ] {
             assert!(off.check_input(url).unwrap_err().contains("FFDSL_ALLOW_URLS"), "{url}");
         }
         let on = Policy {
@@ -757,9 +864,15 @@ mod tests {
         let out = dir.join("out.mkv");
         assert_eq!(p.check_output(&s(&out)).unwrap(), out);
 
-        assert!(p.check_output(&s(&dir.join("lib.rs"))).unwrap_err().contains("extension"));
+        assert!(p
+            .check_output(&s(&dir.join("lib.rs")))
+            .unwrap_err()
+            .contains("extension"));
         assert!(p.check_output(&s(&dir.join("playlist.m3u8"))).is_err());
-        assert!(p.check_output(&s(&dir.join("no-such-dir").join("o.mp4"))).unwrap_err().contains("does not exist"));
+        assert!(p
+            .check_output(&s(&dir.join("no-such-dir").join("o.mp4")))
+            .unwrap_err()
+            .contains("does not exist"));
         assert!(p.check_output("https://example.com/o.mp4").is_err());
         assert!(p.check_output("relative.mp4").is_err());
         assert!(p.check_output("-").is_err());
@@ -780,8 +893,14 @@ mod tests {
         assert!(p.check_output(&s(&inside.join("o.mp4"))).is_ok());
         // root/in.mp4 exists but is outside; so is a ".." escape.
         assert!(p.check_input(&s(&root.join("in.mp4"))).unwrap_err().contains("outside"));
-        assert!(p.check_input(&s(&inside.join("..").join("in.mp4"))).unwrap_err().contains("outside"));
-        assert!(p.check_output(&s(&inside.join("..").join("o.mp4"))).unwrap_err().contains("outside"));
+        assert!(p
+            .check_input(&s(&inside.join("..").join("in.mp4")))
+            .unwrap_err()
+            .contains("outside"));
+        assert!(p
+            .check_output(&s(&inside.join("..").join("o.mp4")))
+            .unwrap_err()
+            .contains("outside"));
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -797,7 +916,17 @@ mod tests {
 
     #[test]
     fn tokens_and_crf() {
-        for ok in ["libx264", "copy", "4M", "192k", "30000/1001", "00:00:10.5", "yuv420p", "1280x720", "-5"] {
+        for ok in [
+            "libx264",
+            "copy",
+            "4M",
+            "192k",
+            "30000/1001",
+            "00:00:10.5",
+            "yuv420p",
+            "1280x720",
+            "-5",
+        ] {
             assert!(check_token("v", ok).is_ok(), "{ok}");
         }
         for bad in ["", "a b", "x;y", "$(rm)", "a\nb", &"x".repeat(65)] {
@@ -813,7 +942,9 @@ mod tests {
             allow_filter_complex: true,
             ..Policy::default()
         };
-        assert!(on.check_filter_complex("[0:v]scale=1280:-1,hflip[v];[0:a]volume=0.5[a]").is_ok());
+        assert!(on
+            .check_filter_complex("[0:v]scale=1280:-1,hflip[v];[0:a]volume=0.5[a]")
+            .is_ok());
         assert!(on.check_filter_complex("[0:v]drawtext=text='a\\, b':x=10[v]").is_ok());
         for bad in [
             "movie=/etc/passwd[m];[0:v][m]overlay",
@@ -838,7 +969,9 @@ mod tests {
         let graph = "[0:v]format=nv12,hwupload,scale_vulkan=w=1280:h=720,hwdownload,format=nv12[v]";
         assert_eq!(vk.check_filter_complex(graph), Ok(Some(HwFamily::Vulkan)));
         // Not available here.
-        let err = vk.check_filter_complex("[0:v]hwupload,scale_cuda=1280:720,hwdownload[v]").unwrap_err();
+        let err = vk
+            .check_filter_complex("[0:v]hwupload,scale_cuda=1280:720,hwdownload[v]")
+            .unwrap_err();
         assert!(err.contains("cuda") && err.contains("vulkan"), "{err}");
         // Two APIs in one graph.
         let err = vk
@@ -846,7 +979,10 @@ mod tests {
             .unwrap_err();
         assert!(err.contains("one per graph"), "{err}");
         // Helpers alone, and code-loading filters even when OpenCL works.
-        assert!(vk.check_filter_complex("[0:v]hwupload,hwdownload[v]").unwrap_err().contains("needs a hardware filter"));
+        assert!(vk
+            .check_filter_complex("[0:v]hwupload,hwdownload[v]")
+            .unwrap_err()
+            .contains("needs a hardware filter"));
         assert!(vk
             .check_filter_complex("[0:v]hwupload,program_opencl=source=k.cl:kernel=x,hwdownload[v]")
             .unwrap_err()
@@ -866,11 +1002,23 @@ mod tests {
 
     #[test]
     fn scripts_are_refused_unless_enabled() {
-        let abs = |f: &str| if cfg!(windows) { format!(r"C:\clips\{f}") } else { format!("/clips/{f}") };
+        let abs = |f: &str| {
+            if cfg!(windows) {
+                format!(r"C:\clips\{f}")
+            } else {
+                format!("/clips/{f}")
+            }
+        };
         let p = Policy::default();
         let err = p.check_input(&abs("edit.avs")).unwrap_err();
-        assert!(err.contains("FFDSL_ENABLE_AVISYNTH") && err.contains("runs its code"), "{err}");
-        assert!(p.check_input(&abs("edit.vpy")).unwrap_err().contains("FFDSL_ENABLE_VAPOURSYNTH"));
+        assert!(
+            err.contains("FFDSL_ENABLE_AVISYNTH") && err.contains("runs its code"),
+            "{err}"
+        );
+        assert!(p
+            .check_input(&abs("edit.vpy"))
+            .unwrap_err()
+            .contains("FFDSL_ENABLE_VAPOURSYNTH"));
         // Scripts are never outputs.
         assert!(p.check_output(&abs("x.avs")).is_err());
     }
@@ -882,7 +1030,10 @@ mod tests {
         let srt = dir.join("t.srt").to_string_lossy().into_owned();
         assert!(p.check_output_ext(&srt, Some(&["srt", "txt", "json"])).is_ok());
         let mp4 = dir.join("t.mp4").to_string_lossy().into_owned();
-        assert!(p.check_output_ext(&mp4, Some(&["srt", "txt", "json"])).unwrap_err().contains(".srt"));
+        assert!(p
+            .check_output_ext(&mp4, Some(&["srt", "txt", "json"]))
+            .unwrap_err()
+            .contains(".srt"));
         let txt = dir.join("t.txt").to_string_lossy().into_owned();
         assert!(p.check_output(&txt).is_err(), "media outputs still refuse .txt");
     }
@@ -898,12 +1049,21 @@ mod tests {
 
     #[test]
     fn filter_name_parsing_respects_quotes_and_escapes() {
-        assert_eq!(filter_names("[0:v]scale=1:2,hflip[a];[a][1:v]overlay"), ["scale", "hflip", "overlay"]);
+        assert_eq!(
+            filter_names("[0:v]scale=1:2,hflip[a];[a][1:v]overlay"),
+            ["scale", "hflip", "overlay"]
+        );
         // A ',' inside quotes or escaped is not a separator.
-        assert_eq!(filter_names("drawtext=text='a, movie':x=1,vflip"), ["drawtext", "vflip"]);
+        assert_eq!(
+            filter_names("drawtext=text='a, movie':x=1,vflip"),
+            ["drawtext", "vflip"]
+        );
         assert_eq!(filter_names(r"drawtext=text=a\,movie,vflip"), ["drawtext", "vflip"]);
         // Our own builder's escaped output parses back to the same names.
-        assert_eq!(filter_names(r"[0:v]metadata=value=\'x\,y\;z\'[m];[m]hflip"), ["metadata", "hflip"]);
+        assert_eq!(
+            filter_names(r"[0:v]metadata=value=\'x\,y\;z\'[m];[m]hflip"),
+            ["metadata", "hflip"]
+        );
         assert_eq!(filter_names("scale@main=1"), ["scale"]);
         // Inside quotes a backslash is literal, so this quote closes and the
         // `movie` filter must be seen.
@@ -915,17 +1075,29 @@ mod tests {
         let dir = fixture("report");
         let p = Policy::default();
         assert!(p.check_report_output(&s(&dir.join("jobs.md"))).is_ok());
-        assert!(p.check_report_output(&s(&dir.join("jobs.txt"))).unwrap_err().contains(".md"));
+        assert!(p
+            .check_report_output(&s(&dir.join("jobs.txt")))
+            .unwrap_err()
+            .contains(".md"));
         assert!(p.check_report_output("jobs.md").unwrap_err().contains("absolute"));
         fs::write(dir.join("old.md"), b"x").unwrap();
-        assert!(p.check_report_output(&s(&dir.join("old.md"))).unwrap_err().contains("exists"));
+        assert!(p
+            .check_report_output(&s(&dir.join("old.md")))
+            .unwrap_err()
+            .contains("exists"));
         fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn describe_mentions_every_setting() {
         let d = Policy::default().describe();
-        for part in ["any directory", "URL inputs: disabled", "filter_complex: disabled", "3600s", "30s"] {
+        for part in [
+            "any directory",
+            "URL inputs: disabled",
+            "filter_complex: disabled",
+            "3600s",
+            "30s",
+        ] {
             assert!(d.contains(part), "{d}");
         }
     }

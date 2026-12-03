@@ -163,9 +163,7 @@ enum Stop {
 }
 
 fn is_cancelled(opts: &ExecOptions) -> bool {
-    opts.cancel
-        .as_ref()
-        .is_some_and(|flag| flag.load(Ordering::SeqCst))
+    opts.cancel.as_ref().is_some_and(|flag| flag.load(Ordering::SeqCst))
 }
 
 /// Run `program` with `args` to completion, calling `on_stdout_line` for
@@ -296,8 +294,13 @@ mod tests {
 
     #[test]
     fn missing_program_is_a_spawn_error() {
-        let err = run_process("definitely-not-a-real-program-ffdsl", &args(&[]), &ExecOptions::default(), |_| {})
-            .unwrap_err();
+        let err = run_process(
+            "definitely-not-a-real-program-ffdsl",
+            &args(&[]),
+            &ExecOptions::default(),
+            |_| {},
+        )
+        .unwrap_err();
         assert!(matches!(err, ExecError::Spawn(e) if e.kind() == std::io::ErrorKind::NotFound));
     }
 
@@ -309,7 +312,19 @@ mod tests {
         let mut lines = Vec::new();
         let outcome = run_process(
             "ffmpeg",
-            &args(&["-hide_banner", "-nostdin", "-progress", "pipe:1", "-f", "lavfi", "-i", "testsrc=d=0.2", "-f", "null", "-"]),
+            &args(&[
+                "-hide_banner",
+                "-nostdin",
+                "-progress",
+                "pipe:1",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=d=0.2",
+                "-f",
+                "null",
+                "-",
+            ]),
             &ExecOptions::default(),
             |l| lines.push(l.to_string()),
         )
@@ -332,7 +347,17 @@ mod tests {
         let started = Instant::now();
         let err = run_process(
             "ffmpeg",
-            &args(&["-hide_banner", "-nostdin", "-f", "lavfi", "-i", "testsrc", "-f", "null", "-"]),
+            &args(&[
+                "-hide_banner",
+                "-nostdin",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc",
+                "-f",
+                "null",
+                "-",
+            ]),
             &opts,
             |_| {},
         )
@@ -361,7 +386,17 @@ mod tests {
         };
         let err = run_process(
             "ffmpeg",
-            &args(&["-hide_banner", "-nostdin", "-f", "lavfi", "-i", "testsrc", "-f", "null", "-"]),
+            &args(&[
+                "-hide_banner",
+                "-nostdin",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc",
+                "-f",
+                "null",
+                "-",
+            ]),
             &opts,
             |_| {},
         )
@@ -398,7 +433,11 @@ mod tests {
         if !ffmpeg_available() {
             return;
         }
-        let name = format!("{}/Zürich_日本_ß_{}.mp4", std::env::temp_dir().display(), "x".repeat(300));
+        let name = format!(
+            "{}/Zürich_日本_ß_{}.mp4",
+            std::env::temp_dir().display(),
+            "x".repeat(300)
+        );
         let outcome = run_process(
             "ffmpeg",
             &args(&["-hide_banner", "-nostdin", "-i", &name, "-f", "null", "-"]),

@@ -137,7 +137,14 @@ fn run(title: &str, text: &str, want_code: bool) -> Answer {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let output = Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-STA", "-ExecutionPolicy", "Bypass", "-EncodedCommand"])
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-STA",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-EncodedCommand",
+        ])
         .arg(encoded_command(PS_SCRIPT))
         .env("FFDSL_DLG_TITLE", title)
         .env("FFDSL_DLG_TEXT", text)
@@ -213,7 +220,13 @@ mod tests {
 
     #[test]
     fn base64_matches_rfc4648() {
-        for (input, want) in [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("foobar", "Zm9vYmFy")] {
+        for (input, want) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foobar", "Zm9vYmFy"),
+        ] {
             assert_eq!(base64(input.as_bytes()), want);
         }
         // "A" in UTF-16LE is 41 00.

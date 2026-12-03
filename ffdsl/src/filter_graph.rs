@@ -68,7 +68,11 @@ impl fmt::Display for FilterGraphError {
             Self::InvalidName { kind, value } => write!(
                 f,
                 "invalid {kind} {value:?}: only ASCII letters, digits and '_' are allowed{}",
-                if *kind == "label" { " (plus ':' in stream specifiers)" } else { "" }
+                if *kind == "label" {
+                    " (plus ':' in stream specifiers)"
+                } else {
+                    ""
+                }
             ),
         }
     }
@@ -304,12 +308,7 @@ impl FilterGraph {
     /// Any [`validate`](Self::validate) error.
     pub fn to_filter_complex(&self) -> Result<String, FilterGraphError> {
         self.validate()?;
-        Ok(self
-            .nodes
-            .iter()
-            .map(FilterNode::render)
-            .collect::<Vec<_>>()
-            .join(";"))
+        Ok(self.nodes.iter().map(FilterNode::render).collect::<Vec<_>>().join(";"))
     }
 }
 
@@ -358,7 +357,10 @@ mod tests {
         let graph = FilterGraph::new()
             .node(FilterNode::new("scale").input("0:v").output("scaled"))
             .node(FilterNode::new("hflip").input("scaled").output("flipped"));
-        assert_eq!(graph.to_filter_complex().unwrap(), "[0:v]scale[scaled];[scaled]hflip[flipped]");
+        assert_eq!(
+            graph.to_filter_complex().unwrap(),
+            "[0:v]scale[scaled];[scaled]hflip[flipped]"
+        );
     }
 
     #[test]
@@ -392,13 +394,22 @@ mod tests {
     #[test]
     fn invalid_names_are_rejected() {
         let bad_filter = FilterGraph::new().node(FilterNode::new("scale,movie").input("0:v"));
-        assert!(matches!(bad_filter.validate(), Err(FilterGraphError::InvalidName { kind: "filter", .. })));
+        assert!(matches!(
+            bad_filter.validate(),
+            Err(FilterGraphError::InvalidName { kind: "filter", .. })
+        ));
 
         let bad_key = FilterGraph::new().node(FilterNode::new("scale").input("0:v").arg("w:h", "1"));
-        assert!(matches!(bad_key.validate(), Err(FilterGraphError::InvalidName { kind: "option key", .. })));
+        assert!(matches!(
+            bad_key.validate(),
+            Err(FilterGraphError::InvalidName { kind: "option key", .. })
+        ));
 
         let bad_label = FilterGraph::new().node(FilterNode::new("scale").input("0:v").output("a]b"));
-        assert!(matches!(bad_label.validate(), Err(FilterGraphError::InvalidName { kind: "label", .. })));
+        assert!(matches!(
+            bad_label.validate(),
+            Err(FilterGraphError::InvalidName { kind: "label", .. })
+        ));
     }
 
     #[test]

@@ -89,10 +89,18 @@ async fn main() -> anyhow::Result<()> {
         let setting = policy.hw.clone();
         std::thread::spawn(move || {
             let statuses = hw::detect(&setting);
-            let ok: Vec<&str> = statuses.iter().filter(|s| s.available).map(|s| s.family.name()).collect();
+            let ok: Vec<&str> = statuses
+                .iter()
+                .filter(|s| s.available)
+                .map(|s| s.family.name())
+                .collect();
             tracing::info!(
                 "GPU filters usable for: {}",
-                if ok.is_empty() { "none".to_string() } else { ok.join(", ") }
+                if ok.is_empty() {
+                    "none".to_string()
+                } else {
+                    ok.join(", ")
+                }
             );
             for s in statuses.iter().filter(|s| !s.available) {
                 tracing::debug!("GPU type {} unavailable: {}", s.family.name(), s.detail);

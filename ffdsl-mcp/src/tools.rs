@@ -437,7 +437,10 @@ pub fn validate(req: &PipelineRequest, policy: &Policy) -> Result<Validated, Str
                 .unwrap_or_default()
                 .to_ascii_lowercase();
             if !IMAGE_EXTENSIONS.contains(&ext.as_str()) {
-                return Err(format!("overlay.path must be an image ({})", IMAGE_EXTENSIONS.join(", ")));
+                return Err(format!(
+                    "overlay.path must be an image ({})",
+                    IMAGE_EXTENSIONS.join(", ")
+                ));
             }
             Some(p)
         }
@@ -525,7 +528,11 @@ fn parse_time(s: &str) -> Option<f64> {
 /// # Errors
 ///
 /// A message suitable for the model.
-pub fn build_pipeline(req: &PipelineRequest, v: &Validated, probed: &Probed) -> Result<(Pipeline, Option<Plan>), String> {
+pub fn build_pipeline(
+    req: &PipelineRequest,
+    v: &Validated,
+    probed: &Probed,
+) -> Result<(Pipeline, Option<Plan>), String> {
     let mut input = wrap(&v.main);
     if let Some(seek) = &req.seek {
         input = input.seek(seek.clone());
@@ -558,10 +565,14 @@ pub fn build_pipeline(req: &PipelineRequest, v: &Validated, probed: &Probed) -> 
         let video_filtered = plan.maps.iter().any(|m| m.starts_with("[v"));
         let audio_filtered = plan.maps.iter().any(|m| m.starts_with("[a"));
         if video_filtered && req.video_codec.as_deref() == Some("copy") {
-            return Err("video_codec \"copy\" can't be used with video effects; omit it or pick a codec like libx264".into());
+            return Err(
+                "video_codec \"copy\" can't be used with video effects; omit it or pick a codec like libx264".into(),
+            );
         }
         if audio_filtered && req.audio_codec.as_deref() == Some("copy") {
-            return Err("audio_codec \"copy\" can't be used with audio effects; omit it or pick a codec like aac".into());
+            return Err(
+                "audio_codec \"copy\" can't be used with audio effects; omit it or pick a codec like aac".into(),
+            );
         }
 
         for p in &v.append {
@@ -746,8 +757,18 @@ fn filter_file(path: &Path) -> String {
 /// # Errors
 ///
 /// A message suitable for the model.
-pub fn transcribe(req: &TranscribeRequest, main: &InputSource, out: &Path, model: &Path, vad: Option<&Path>) -> Result<Pipeline, String> {
-    let ext = out.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
+pub fn transcribe(
+    req: &TranscribeRequest,
+    main: &InputSource,
+    out: &Path,
+    model: &Path,
+    vad: Option<&Path>,
+) -> Result<Pipeline, String> {
+    let ext = out
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
     let format = match ext.as_str() {
         "srt" => "srt",
         "txt" => "text",
@@ -756,7 +777,9 @@ pub fn transcribe(req: &TranscribeRequest, main: &InputSource, out: &Path, model
     };
     let language = req.language.as_deref().unwrap_or("auto").trim().to_ascii_lowercase();
     if !(language == "auto" || (language.len() == 2 && language.chars().all(|c| c.is_ascii_lowercase()))) {
-        return Err(format!("language {language:?} must be a two-letter code like \"en\", or \"auto\""));
+        return Err(format!(
+            "language {language:?} must be a two-letter code like \"en\", or \"auto\""
+        ));
     }
     if out.exists() && !req.overwrite {
         return Err(format!(
@@ -854,8 +877,18 @@ pub fn compare_quality(
                 .arg("flags", "bicubic")
                 .output("s"),
         )
-        .node(ffdsl::FilterNode::new("setpts").input("s").arg("expr", "PTS-STARTPTS").output("d"))
-        .node(ffdsl::FilterNode::new("setpts").input("1:v").arg("expr", "PTS-STARTPTS").output("r"))
+        .node(
+            ffdsl::FilterNode::new("setpts")
+                .input("s")
+                .arg("expr", "PTS-STARTPTS")
+                .output("d"),
+        )
+        .node(
+            ffdsl::FilterNode::new("setpts")
+                .input("1:v")
+                .arg("expr", "PTS-STARTPTS")
+                .output("r"),
+        )
         .node(
             ffdsl::FilterNode::new("libvmaf")
                 .input("d")
@@ -928,7 +961,12 @@ pub fn validate_recipe(policy: &Policy, input: &str, output: &str) -> Result<(In
 /// # Errors
 ///
 /// A message suitable for the model.
-pub fn thumbnail(req: &ThumbnailRequest, main: &InputSource, out: &Path, duration: Option<f64>) -> Result<Pipeline, String> {
+pub fn thumbnail(
+    req: &ThumbnailRequest,
+    main: &InputSource,
+    out: &Path,
+    duration: Option<f64>,
+) -> Result<Pipeline, String> {
     let at = match req.at_secs {
         Some(t) => t,
         None => duration.map_or(0.0, |d| d * 0.1),
@@ -948,7 +986,12 @@ pub fn thumbnail(req: &ThumbnailRequest, main: &InputSource, out: &Path, duratio
 /// # Errors
 ///
 /// A message suitable for the model.
-pub fn contact_sheet(req: &ContactSheetRequest, main: &InputSource, out: &Path, duration: Option<f64>) -> Result<Pipeline, String> {
+pub fn contact_sheet(
+    req: &ContactSheetRequest,
+    main: &InputSource,
+    out: &Path,
+    duration: Option<f64>,
+) -> Result<Pipeline, String> {
     let duration = duration.ok_or("the video's duration couldn't be determined")?;
     recipes::contact_sheet(
         wrap(main),
@@ -985,7 +1028,12 @@ pub fn gif(req: &GifRequest, main: &InputSource, out: &Path) -> Result<Pipeline,
 /// # Errors
 ///
 /// A message suitable for the model.
-pub fn extract_audio(req: &ExtractAudioRequest, main: &InputSource, out: &Path, source_is_aac: bool) -> Result<Pipeline, String> {
+pub fn extract_audio(
+    req: &ExtractAudioRequest,
+    main: &InputSource,
+    out: &Path,
+    source_is_aac: bool,
+) -> Result<Pipeline, String> {
     if let Some(b) = &req.bitrate {
         check_token("bitrate", b)?;
     }
@@ -1144,7 +1192,18 @@ mod tests {
         let input = dir.join("in.mp4");
         if !families.is_empty() {
             let made = std::process::Command::new(ffdsl::FFMPEG)
-                .args(["-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:d=1", "-c:v", "mpeg4"])
+                .args([
+                    "-hide_banner",
+                    "-v",
+                    "error",
+                    "-y",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc2=s=640x360:d=1",
+                    "-c:v",
+                    "mpeg4",
+                ])
                 .arg(&input)
                 .status()
                 .unwrap();
@@ -1186,7 +1245,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-
     /// Optional components end to end with the real ffmpeg and whatever is
     /// installed in the default components folder (each part is skipped
     /// when its component isn't usable here).
@@ -1195,7 +1253,10 @@ mod tests {
         use crate::components::{self, Component, ComponentSettings};
         use crate::hw::HwSetting;
         let mut settings = ComponentSettings::from_env().unwrap();
-        settings.enabled = Component::ALL.into_iter().filter(|c| !matches!(c, Component::Avisynth | Component::Vapoursynth)).collect();
+        settings.enabled = Component::ALL
+            .into_iter()
+            .filter(|c| !matches!(c, Component::Avisynth | Component::Vapoursynth))
+            .collect();
         let (_, avail) = components::status(&settings, &HwSetting::Auto);
         let dir = std::env::temp_dir().join(format!("ffdsl-tools-comp-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1204,7 +1265,19 @@ mod tests {
         let made = std::process::Command::new(ffdsl::FFMPEG)
             .args(["-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i"])
             .arg("testsrc2=s=680x400:d=3,crop=640:360:'20+10*sin(t*13)':'20+10*cos(t*17)'")
-            .args(["-f", "lavfi", "-i", "sine=f=440:d=3", "-shortest", "-c:v", "libx264", "-crf", "18", "-c:a", "aac"])
+            .args([
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=f=440:d=3",
+                "-shortest",
+                "-c:v",
+                "libx264",
+                "-crf",
+                "18",
+                "-c:a",
+                "aac",
+            ])
             .arg(&clip)
             .status()
             .unwrap();
@@ -1232,7 +1305,8 @@ mod tests {
             };
             let (pipeline, plan) = build_pipeline(&req, &v, &probed).unwrap_or_else(|e| panic!("{name}: {e}"));
             for pre in pre_pass_pipelines(&req, &v, plan.as_ref()) {
-                pre.run_blocking(&ffdsl::RunOptions::default(), |_| {}).unwrap_or_else(|e| panic!("{name} pre-pass: {e}"));
+                pre.run_blocking(&ffdsl::RunOptions::default(), |_| {})
+                    .unwrap_or_else(|e| panic!("{name} pre-pass: {e}"));
             }
             pipeline
                 .run_blocking(&ffdsl::RunOptions::default(), |_| {})
@@ -1244,7 +1318,10 @@ mod tests {
             run("stabilise", serde_json::json!({ "stabilise": "medium" }));
         }
         if avail.has(Component::Rubberband) {
-            run("rubberband", serde_json::json!({ "speed": 1.25, "audio": { "pitch_semitones": -2 } }));
+            run(
+                "rubberband",
+                serde_json::json!({ "speed": 1.25, "audio": { "pitch_semitones": -2 } }),
+            );
         }
         if avail.has(Component::Libplacebo) {
             run("libplacebo", serde_json::json!({ "hdr_to_sdr": true }));
@@ -1258,8 +1335,15 @@ mod tests {
             );
         }
         if avail.has(Component::Frei0r) {
-            assert!(avail.frei0r_plugins.iter().any(|p| p == "glow"), "{:?}", avail.frei0r_plugins);
-            run("frei0r", serde_json::json!({ "video_plugins": [{ "name": "glow", "params": "0.5" }, { "name": "vertigo" }] }));
+            assert!(
+                avail.frei0r_plugins.iter().any(|p| p == "glow"),
+                "{:?}",
+                avail.frei0r_plugins
+            );
+            run(
+                "frei0r",
+                serde_json::json!({ "video_plugins": [{ "name": "glow", "params": "0.5" }, { "name": "vertigo" }] }),
+            );
         }
         if avail.has(Component::Vmaf) {
             let log = dir.join("vmaf.json");
@@ -1275,7 +1359,10 @@ mod tests {
                 .unwrap();
             let scores = parse_vmaf_log(&std::fs::read_to_string(&log).unwrap()).unwrap();
             eprintln!("identical-file scores: {scores:?}");
-            assert!(scores.vmaf_mean.unwrap() > 95.0 && scores.ssim_mean.unwrap() > 0.99, "{scores:?}");
+            assert!(
+                scores.vmaf_mean.unwrap() > 95.0 && scores.ssim_mean.unwrap() > 0.99,
+                "{scores:?}"
+            );
         }
         // Whisper: a sentence spoken by Windows' built-in voice.
         if avail.has(Component::Whisper) && cfg!(windows) {
@@ -1285,17 +1372,29 @@ mod tests {
                  $s.SetOutputToWaveFile('{}'); $s.Speak('The quick brown fox jumps over the lazy dog.'); $s.Dispose()",
                 wav.display()
             );
-            let ok = std::process::Command::new("powershell").args(["-NoProfile", "-Command", &script]).status().is_ok_and(|st| st.success());
+            let ok = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-Command", &script])
+                .status()
+                .is_ok_and(|st| st.success());
             if ok {
                 let out = dir.join("speech.srt");
-                let req: TranscribeRequest = serde_json::from_value(serde_json::json!({ "input": s(&wav), "output": s(&out), "language": "en" })).unwrap();
+                let req: TranscribeRequest = serde_json::from_value(
+                    serde_json::json!({ "input": s(&wav), "output": s(&out), "language": "en" }),
+                )
+                .unwrap();
                 let model = components::whisper_model(&settings.whisper_model).unwrap();
                 let model_path = components::whisper_path(&settings, model).unwrap();
                 let vad = components::vad_path(&settings);
-                transcribe(&req, &InputSource::Local(wav.clone()), &out, &model_path, vad.as_deref())
-                    .unwrap()
-                    .run_blocking(&ffdsl::RunOptions::default(), |_| {})
-                    .unwrap();
+                transcribe(
+                    &req,
+                    &InputSource::Local(wav.clone()),
+                    &out,
+                    &model_path,
+                    vad.as_deref(),
+                )
+                .unwrap()
+                .run_blocking(&ffdsl::RunOptions::default(), |_| {})
+                .unwrap();
                 let text = std::fs::read_to_string(&out).unwrap().to_lowercase();
                 eprintln!("transcript:\n{text}");
                 // The base model may mishear a word or two of synthetic speech.
@@ -1304,5 +1403,4 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
-
 }

@@ -127,19 +127,23 @@ pub fn contact_sheet(
     let count = columns * rows;
     // One frame per slot, taken from the middle of each slot.
     let fps = f64::from(count) / duration;
-    let g = graph(vec![FilterNode::new("fps")
-        .input("0:v")
-        .arg("fps", format!("{fps:.6}"))
-        .output("f"), FilterNode::new("scale")
-        .input("f")
-        .arg("w", tile_width.to_string())
-        .arg("h", "-2")
-        .output("s"), FilterNode::new("tile")
-        .input("s")
-        .arg("layout", format!("{columns}x{rows}"))
-        .arg("padding", "4")
-        .arg("margin", "4")
-        .output("t")])?;
+    let g = graph(vec![
+        FilterNode::new("fps")
+            .input("0:v")
+            .arg("fps", format!("{fps:.6}"))
+            .output("f"),
+        FilterNode::new("scale")
+            .input("f")
+            .arg("w", tile_width.to_string())
+            .arg("h", "-2")
+            .output("s"),
+        FilterNode::new("tile")
+            .input("s")
+            .arg("layout", format!("{columns}x{rows}"))
+            .arg("padding", "4")
+            .arg("margin", "4")
+            .output("t"),
+    ])?;
     let mut out = Output::new(output)
         .filter_complex(g)
         .map("[t]")
@@ -147,7 +151,9 @@ pub fn contact_sheet(
     if matches!(e.as_str(), "jpg" | "jpeg") {
         out = out.raw_arg("-q:v", "2");
     }
-    Ok(Pipeline::new().input(input.seek(secs(duration / f64::from(count) / 2.0))).output(out))
+    Ok(Pipeline::new()
+        .input(input.seek(secs(duration / f64::from(count) / 2.0)))
+        .output(out))
 }
 
 /// An animated GIF of part of a video, with an optimised palette.
@@ -185,7 +191,10 @@ pub fn gif(
         return err("gif fps must be 1-30");
     }
     let g = graph(vec![
-        FilterNode::new("fps").input("0:v").arg("fps", fps.to_string()).output("f"),
+        FilterNode::new("fps")
+            .input("0:v")
+            .arg("fps", fps.to_string())
+            .output("f"),
         FilterNode::new("scale")
             .input("f")
             .arg("w", width.to_string())
@@ -193,7 +202,10 @@ pub fn gif(
             .arg("flags", "lanczos")
             .output("s"),
         FilterNode::new("split").input("s").output("a").output("b"),
-        FilterNode::new("palettegen").input("a").arg("stats_mode", "diff").output("p"),
+        FilterNode::new("palettegen")
+            .input("a")
+            .arg("stats_mode", "diff")
+            .output("p"),
         FilterNode::new("paletteuse")
             .input("b")
             .input("p")

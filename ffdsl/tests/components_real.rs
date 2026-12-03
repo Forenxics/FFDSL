@@ -11,7 +11,11 @@ use ffdsl::{Input, Output, Pipeline, RunOptions};
 
 /// True if ffmpeg runs and has every filter in `filters`.
 fn has_filters(filters: &[&str]) -> bool {
-    let Ok(out) = Command::new("ffmpeg").args(["-hide_banner", "-filters"]).stderr(Stdio::null()).output() else {
+    let Ok(out) = Command::new("ffmpeg")
+        .args(["-hide_banner", "-filters"])
+        .stderr(Stdio::null())
+        .output()
+    else {
         return false;
     };
     let text = String::from_utf8_lossy(&out.stdout);
@@ -40,7 +44,14 @@ fn make(path: &Path, video: &str, audio: Option<&str>) {
 
 fn duration(path: &Path) -> f64 {
     let out = Command::new("ffprobe")
-        .args(["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1"])
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=nw=1:nk=1",
+        ])
         .arg(path)
         .output()
         .unwrap();
@@ -62,7 +73,10 @@ fn info(w: u32, h: u32, secs: f64, audio: bool) -> StreamInfo {
 fn run_plan(input: &Path, output: &Path, plan: &effects::Plan, globals: &[(&str, String)]) {
     for pass in &plan.pre_passes {
         let mut p = Pipeline::new().input(Input::new(input));
-        let mut out = Output::new("-").filter_complex(pass.filter_complex.clone()).map(pass.map.clone()).raw_arg("-f", "null");
+        let mut out = Output::new("-")
+            .filter_complex(pass.filter_complex.clone())
+            .map(pass.map.clone())
+            .raw_arg("-f", "null");
         if let Some(d) = pass.source_duration {
             out = out.duration(format!("{d:.3}"));
         }
@@ -133,7 +147,11 @@ fn rubberband_changes_speed_and_pitch() {
     assert!(plan.filter_complex.as_deref().unwrap().contains("rubberband"));
     let out = dir.join("out.mp4");
     run_plan(&input, &out, &plan, &[]);
-    assert!((duration(&out) - 2.0).abs() < 0.2, "3 s at 1.5x is 2 s, got {}", duration(&out));
+    assert!(
+        (duration(&out) - 2.0).abs() < 0.2,
+        "3 s at 1.5x is 2 s, got {}",
+        duration(&out)
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -144,7 +162,20 @@ fn libplacebo_tone_maps_hdr_when_vulkan_works() {
     }
     // Vulkan must actually work here (same check the server's GPU test does).
     let vulkan = Command::new("ffmpeg")
-        .args(["-hide_banner", "-v", "error", "-init_hw_device", "vulkan=vk", "-f", "lavfi", "-i", "nullsrc=s=64x64:d=0.04", "-f", "null", "-"])
+        .args([
+            "-hide_banner",
+            "-v",
+            "error",
+            "-init_hw_device",
+            "vulkan=vk",
+            "-f",
+            "lavfi",
+            "-i",
+            "nullsrc=s=64x64:d=0.04",
+            "-f",
+            "null",
+            "-",
+        ])
         .status()
         .is_ok_and(|s| s.success());
     if !vulkan {
@@ -154,9 +185,25 @@ fn libplacebo_tone_maps_hdr_when_vulkan_works() {
     let input = dir.join("hdr.mkv");
     // A 10-bit clip tagged as HDR10 (PQ / BT.2020).
     let status = Command::new("ffmpeg")
-        .args(["-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:d=1"])
+        .args([
+            "-hide_banner",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=s=640x360:d=1",
+        ])
         .args(["-vf", "format=yuv420p10le", "-c:v", "ffv1"])
-        .args(["-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc"])
+        .args([
+            "-color_primaries",
+            "bt2020",
+            "-color_trc",
+            "smpte2084",
+            "-colorspace",
+            "bt2020nc",
+        ])
         .arg(&input)
         .status()
         .unwrap();
@@ -176,10 +223,22 @@ fn libplacebo_tone_maps_hdr_when_vulkan_works() {
         &input,
         &out,
         &plan,
-        &[("-init_hw_device", "vulkan=ffdsl_hw".into()), ("-filter_hw_device", "ffdsl_hw".into())],
+        &[
+            ("-init_hw_device", "vulkan=ffdsl_hw".into()),
+            ("-filter_hw_device", "ffdsl_hw".into()),
+        ],
     );
     let probe = Command::new("ffprobe")
-        .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_transfer,pix_fmt", "-of", "default=nw=1"])
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=color_transfer,pix_fmt",
+            "-of",
+            "default=nw=1",
+        ])
         .arg(&out)
         .output()
         .unwrap();

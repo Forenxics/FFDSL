@@ -43,10 +43,34 @@ pub fn ffmpeg_filters_output() -> Result<String, String> {
 
 /// Filters that read or write files named in their options.
 const FILE_ACCESS: &[&str] = &[
-    "movie", "amovie", "metadata", "ametadata", "sendcmd", "asendcmd", "subtitles", "ass", "lut3d",
-    "lut1d", "curves", "vidstabdetect", "vidstabtransform", "psnr", "ssim", "libvmaf", "signature",
-    "dnn_processing", "dnn_classify", "dnn_detect", "sr", "derain", "dctdnoiz", "afir", "arnndn",
-    "coreimage", "coreimagesrc", "ocr",
+    "movie",
+    "amovie",
+    "metadata",
+    "ametadata",
+    "sendcmd",
+    "asendcmd",
+    "subtitles",
+    "ass",
+    "lut3d",
+    "lut1d",
+    "curves",
+    "vidstabdetect",
+    "vidstabtransform",
+    "psnr",
+    "ssim",
+    "libvmaf",
+    "signature",
+    "dnn_processing",
+    "dnn_classify",
+    "dnn_detect",
+    "sr",
+    "derain",
+    "dctdnoiz",
+    "afir",
+    "arnndn",
+    "coreimage",
+    "coreimagesrc",
+    "ocr",
     // ffmpeg 9.1: OpenColorIO, reads a config file (`config`, `filetransform`).
     "ocio",
 ];
@@ -214,9 +238,11 @@ pub fn select(all: Vec<FilterInfo>, req: &ListFiltersRequest, filter_complex_ena
         .collect();
 
     let query = req.query.as_deref().map(str::to_lowercase).filter(|q| !q.is_empty());
-    let status = req
-        .status
-        .unwrap_or(if query.is_some() { FilterStatus::All } else { FilterStatus::Allowed });
+    let status = req.status.unwrap_or(if query.is_some() {
+        FilterStatus::All
+    } else {
+        FilterStatus::Allowed
+    });
     let filters: Vec<FilterInfo> = all
         .into_iter()
         .filter(|f| match status {
@@ -317,14 +343,27 @@ mod tests {
         assert!(cuda.blocked_reason.as_deref().unwrap().contains("cuda GPU support"));
         // Never: code from files, and sources, even with every GPU type.
         let all = parse_filters(GPU_SAMPLE, &gpu_view(&HwFamily::ALL, false));
-        assert!(find(&all, "program_opencl").blocked_reason.as_deref().unwrap().contains("kernel"));
+        assert!(find(&all, "program_opencl")
+            .blocked_reason
+            .as_deref()
+            .unwrap()
+            .contains("kernel"));
         assert!(!find(&all, "color_vulkan").allowed);
         // Off overrides the test results.
         let off = parse_filters(GPU_SAMPLE, &gpu_view(&HwFamily::ALL, true));
         assert!(off.iter().all(|f| !f.allowed));
-        assert!(find(&off, "scale_vulkan").blocked_reason.as_deref().unwrap().contains("FFDSL_HW_FILTERS=off"));
+        assert!(find(&off, "scale_vulkan")
+            .blocked_reason
+            .as_deref()
+            .unwrap()
+            .contains("FFDSL_HW_FILTERS=off"));
         // The listing reports the GPU types and how to use them.
-        let out = select(vk, &ListFiltersRequest::default(), true, &gpu_view(&[HwFamily::Vulkan], false));
+        let out = select(
+            vk,
+            &ListFiltersRequest::default(),
+            true,
+            &gpu_view(&[HwFamily::Vulkan], false),
+        );
         assert_eq!(out.hardware.len(), HwFamily::ALL.len());
         assert!(out.note.contains("hwupload") && out.note.contains("vulkan"));
     }
@@ -347,11 +386,31 @@ mod tests {
     #[test]
     fn blocked_filters_explain_why() {
         let list = parse_filters(SAMPLE, &HwView::default());
-        assert!(find(&list, "curves").blocked_reason.as_deref().unwrap().contains("files"));
-        assert!(find(&list, "frei0r").blocked_reason.as_deref().unwrap().contains("native"));
-        assert!(find(&list, "amovie").blocked_reason.as_deref().unwrap().contains("files"));
-        assert!(find(&list, "nullsrc").blocked_reason.as_deref().unwrap().contains("source"));
-        assert!(find(&list, "rgbashift").blocked_reason.as_deref().unwrap().contains("not reviewed"));
+        assert!(find(&list, "curves")
+            .blocked_reason
+            .as_deref()
+            .unwrap()
+            .contains("files"));
+        assert!(find(&list, "frei0r")
+            .blocked_reason
+            .as_deref()
+            .unwrap()
+            .contains("native"));
+        assert!(find(&list, "amovie")
+            .blocked_reason
+            .as_deref()
+            .unwrap()
+            .contains("files"));
+        assert!(find(&list, "nullsrc")
+            .blocked_reason
+            .as_deref()
+            .unwrap()
+            .contains("source"));
+        assert!(find(&list, "rgbashift")
+            .blocked_reason
+            .as_deref()
+            .unwrap()
+            .contains("not reviewed"));
         // New in ffmpeg 9.1: names config/LUT files in its options.
         let none = HwView::default();
         assert!(blocked_reason("ocio", "V->V", &none).contains("files"));
@@ -361,7 +420,12 @@ mod tests {
 
     #[test]
     fn defaults_to_allowed_without_a_query() {
-        let out = select(parse_filters(SAMPLE, &HwView::default()), &ListFiltersRequest::default(), true, &HwView::default());
+        let out = select(
+            parse_filters(SAMPLE, &HwView::default()),
+            &ListFiltersRequest::default(),
+            true,
+            &HwView::default(),
+        );
         assert_eq!(out.ffmpeg_filter_count, 7);
         assert_eq!(out.allowed_count, 2);
         assert!(out.filters.iter().all(|f| f.allowed));
@@ -374,7 +438,12 @@ mod tests {
             query: Some("SHIFT".into()),
             status: None,
         };
-        let out = select(parse_filters(SAMPLE, &HwView::default()), &req, true, &HwView::default());
+        let out = select(
+            parse_filters(SAMPLE, &HwView::default()),
+            &req,
+            true,
+            &HwView::default(),
+        );
         assert_eq!(out.filters.len(), 1);
         assert_eq!(out.filters[0].name, "rgbashift");
         assert!(!out.filters[0].allowed);
@@ -386,7 +455,12 @@ mod tests {
             query: None,
             status: Some(FilterStatus::Blocked),
         };
-        let out = select(parse_filters(SAMPLE, &HwView::default()), &req, false, &HwView::default());
+        let out = select(
+            parse_filters(SAMPLE, &HwView::default()),
+            &req,
+            false,
+            &HwView::default(),
+        );
         assert_eq!(out.filters.len(), 5);
         assert!(out.note.contains("disabled"));
     }
@@ -395,8 +469,17 @@ mod tests {
     #[test]
     fn parses_the_installed_ffmpeg() {
         let Ok(text) = ffmpeg_filters_output() else { return };
-        let out = select(parse_filters(&text, &HwView::default()), &ListFiltersRequest::default(), true, &HwView::default());
-        assert!(out.ffmpeg_filter_count > 100, "only {} filters parsed", out.ffmpeg_filter_count);
+        let out = select(
+            parse_filters(&text, &HwView::default()),
+            &ListFiltersRequest::default(),
+            true,
+            &HwView::default(),
+        );
+        assert!(
+            out.ffmpeg_filter_count > 100,
+            "only {} filters parsed",
+            out.ffmpeg_filter_count
+        );
         assert!(out.allowed_count > 50);
         assert!(out.filters.iter().any(|f| f.name == "xfade"));
     }
@@ -404,7 +487,10 @@ mod tests {
     #[test]
     fn every_known_risky_filter_is_off_the_allowlist() {
         for name in FILE_ACCESS.iter().chain(NATIVE_PLUGINS).chain(NETWORK) {
-            assert!(!ALLOWED_FILTERS.contains(name), "{name} is allowlisted but touches files/code/network");
+            assert!(
+                !ALLOWED_FILTERS.contains(name),
+                "{name} is allowlisted but touches files/code/network"
+            );
         }
     }
 }

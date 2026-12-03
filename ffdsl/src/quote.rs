@@ -88,7 +88,10 @@ mod tests {
     #[test]
     fn posix_quotes_spaces_semicolons_and_quotes() {
         assert_eq!(quote_posix("my file.mp4"), "'my file.mp4'");
-        assert_eq!(quote_posix("[0:v]scale=1280:-1[a];[a]crop"), "'[0:v]scale=1280:-1[a];[a]crop'");
+        assert_eq!(
+            quote_posix("[0:v]scale=1280:-1[a];[a]crop"),
+            "'[0:v]scale=1280:-1[a];[a]crop'"
+        );
         assert_eq!(quote_posix("it's"), r"'it'\''s'");
         assert_eq!(quote_posix(""), "''");
     }
@@ -118,7 +121,10 @@ mod tests {
         // Prove the quoting is faithful: have a real shell split it again.
         let Ok(out) = std::process::Command::new("sh")
             .arg("-c")
-            .arg(format!("printf '%s\\n' {}", ["my file.mp4", "a;b", "it's", "$HOME", ""].map(quote_posix).join(" ")))
+            .arg(format!(
+                "printf '%s\\n' {}",
+                ["my file.mp4", "a;b", "it's", "$HOME", ""].map(quote_posix).join(" ")
+            ))
             .output()
         else {
             return; // no sh (e.g. Windows) — skip

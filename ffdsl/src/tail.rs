@@ -72,7 +72,6 @@ impl TailBuffer {
         }
         out
     }
-
 }
 
 #[cfg(test)]

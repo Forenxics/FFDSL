@@ -227,7 +227,10 @@ mod tests {
 
     #[test]
     fn overwrite_emits_dash_y() {
-        let p = Pipeline::new().overwrite(true).input(Input::new("in.mp4")).output(Output::new("out.mp4"));
+        let p = Pipeline::new()
+            .overwrite(true)
+            .input(Input::new("in.mp4"))
+            .output(Output::new("out.mp4"));
         assert_eq!(p.to_args(), ["-y", "-i", "in.mp4", "out.mp4"]);
     }
 
@@ -248,13 +251,27 @@ mod tests {
             .output(Output::new("b_out.mp4").map("1:v"));
         assert_eq!(
             p.to_args(),
-            ["-n", "-i", "a.mp4", "-i", "b.mp4", "-map", "0:v", "a_out.mp4", "-map", "1:v", "b_out.mp4"]
+            [
+                "-n",
+                "-i",
+                "a.mp4",
+                "-i",
+                "b.mp4",
+                "-map",
+                "0:v",
+                "a_out.mp4",
+                "-map",
+                "1:v",
+                "b_out.mp4"
+            ]
         );
     }
 
     #[test]
     fn exec_args_prepend_runtime_flags_and_argv_adds_program() {
-        let p = Pipeline::new().input(Input::new("in.mp4")).output(Output::new("out.mp4"));
+        let p = Pipeline::new()
+            .input(Input::new("in.mp4"))
+            .output(Output::new("out.mp4"));
         let exec = p.exec_args();
         assert_eq!(&exec[..RUNTIME_FLAGS.len()], RUNTIME_FLAGS);
         assert_eq!(&exec[RUNTIME_FLAGS.len()..], p.to_args().as_slice());
@@ -264,7 +281,9 @@ mod tests {
 
     #[test]
     fn command_string_quotes_paths_with_spaces() {
-        let p = Pipeline::new().input(Input::new("my in.mp4")).output(Output::new("out.mp4"));
+        let p = Pipeline::new()
+            .input(Input::new("my in.mp4"))
+            .output(Output::new("out.mp4"));
         let s = p.to_command_string();
         assert!(s.contains("'my in.mp4'") || s.contains("\"my in.mp4\""), "{s}");
     }
@@ -278,10 +297,20 @@ mod tests {
         let fresh = dir.join("fresh.mp4");
 
         let base = || Pipeline::new().input(Input::new("in.mp4"));
-        assert_eq!(base().output(Output::new(&existing)).blocked_outputs(), vec![existing.clone()]);
+        assert_eq!(
+            base().output(Output::new(&existing)).blocked_outputs(),
+            vec![existing.clone()]
+        );
         assert!(base().output(Output::new(&fresh)).blocked_outputs().is_empty());
-        assert!(base().overwrite(true).output(Output::new(&existing)).blocked_outputs().is_empty());
-        assert!(base().output(Output::new(&existing).overwrite(true)).blocked_outputs().is_empty());
+        assert!(base()
+            .overwrite(true)
+            .output(Output::new(&existing))
+            .blocked_outputs()
+            .is_empty());
+        assert!(base()
+            .output(Output::new(&existing).overwrite(true))
+            .blocked_outputs()
+            .is_empty());
         // -y is global, but an output that didn't opt in stays protected.
         let mixed = base()
             .output(Output::new(&fresh).overwrite(true))
@@ -293,10 +322,25 @@ mod tests {
 
     #[test]
     fn local_path_detection() {
-        for local in ["out.mp4", "/tmp/a b.mp4", r"C:\Videos\x.mp4", "C:/x.mp4", "rel/dir/x.mp4"] {
+        for local in [
+            "out.mp4",
+            "/tmp/a b.mp4",
+            r"C:\Videos\x.mp4",
+            "C:/x.mp4",
+            "rel/dir/x.mp4",
+        ] {
             assert!(is_local_path(local), "{local}");
         }
-        for remote in ["-", "pipe:1", "https://x/y.mp4", "rtmp://h/app", "concat:a.mp4|b.mp4", "file:x.mp4", "subfile,,start,0,end,0,,:x", "data:x"] {
+        for remote in [
+            "-",
+            "pipe:1",
+            "https://x/y.mp4",
+            "rtmp://h/app",
+            "concat:a.mp4|b.mp4",
+            "file:x.mp4",
+            "subfile,,start,0,end,0,,:x",
+            "data:x",
+        ] {
             assert!(!is_local_path(remote), "{remote}");
         }
     }

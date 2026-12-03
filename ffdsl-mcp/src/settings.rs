@@ -107,11 +107,17 @@ impl SettingsFile {
                 .split_once('=')
                 .ok_or_else(|| format!("settings line {}: expected NAME=value", i + 1))?;
             let (k, v) = (k.trim(), v.trim());
-            if !k.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_') || k.is_empty() {
+            if !k
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+                || k.is_empty()
+            {
                 return Err(format!("settings line {}: {k:?} is not a setting name", i + 1));
             }
             if let Some(base) = k.strip_suffix(EXPIRES_SUFFIX) {
-                let t = v.parse().map_err(|_| format!("settings line {}: {k} must be a unix time", i + 1))?;
+                let t = v
+                    .parse()
+                    .map_err(|_| format!("settings line {}: {k} must be a unix time", i + 1))?;
                 f.expires.insert(base.to_string(), t);
             } else {
                 f.values.insert(k.to_string(), v.to_string());
@@ -249,7 +255,13 @@ pub struct KeyInfo {
     pub help: &'static str,
 }
 
-const fn key(name: &'static str, aliases: &'static [&'static str], tier: Tier, kind: Kind, help: &'static str) -> KeyInfo {
+const fn key(
+    name: &'static str,
+    aliases: &'static [&'static str],
+    tier: Tier,
+    kind: Kind,
+    help: &'static str,
+) -> KeyInfo {
     KeyInfo {
         name,
         aliases,
@@ -261,28 +273,160 @@ const fn key(name: &'static str, aliases: &'static [&'static str], tier: Tier, k
 
 /// Every setting ffdsl-mcp reads.
 pub const KEYS: &[KeyInfo] = &[
-    key("FFDSL_ALLOWED_DIRS", &["dirs", "allowed_dirs"], Tier::Protected, Kind::Dirs, "Folders inputs and outputs must be in (; on Windows). Empty = anywhere."),
-    key("FFDSL_ALLOW_URLS", &["urls"], Tier::Protected, Kind::Bool, "Allow URL inputs (https://, rtsp://)."),
-    key("FFDSL_ALLOW_FILTER_COMPLEX", &["filter_complex"], Tier::Protected, Kind::Bool, "Allow raw filter_complex (allowlisted filters only)."),
-    key("FFDSL_ENABLE_AVISYNTH", &["avisynth"], Tier::Protected, Kind::Bool, "Accept .avs script inputs (scripts run code)."),
-    key("FFDSL_ENABLE_VAPOURSYNTH", &["vapoursynth"], Tier::Protected, Kind::Bool, "Accept .vpy script inputs (scripts run code)."),
-    key("FFDSL_ENABLE_STABILISE", &["stabilise", "stabilize"], Tier::Harmless, Kind::Bool, "effects.stabilise (vid.stab)."),
-    key("FFDSL_ENABLE_RUBBERBAND", &["rubberband"], Tier::Harmless, Kind::Bool, "audio.pitch_semitones and better speed changes."),
-    key("FFDSL_ENABLE_LIBPLACEBO", &["libplacebo"], Tier::Harmless, Kind::Bool, "effects.hdr_to_sdr (needs a Vulkan GPU)."),
-    key("FFDSL_ENABLE_VMAF", &["vmaf"], Tier::Harmless, Kind::Bool, "ffmpeg_compare_quality."),
-    key("FFDSL_ENABLE_LENSFUN", &["lensfun"], Tier::Harmless, Kind::Bool, "effects.lens_correction (needs the database)."),
-    key("FFDSL_ENABLE_WHISPER", &["whisper"], Tier::Harmless, Kind::Bool, "ffmpeg_transcribe (needs a model)."),
-    key("FFDSL_WHISPER_MODEL", &["whisper_model"], Tier::Harmless, Kind::Text, "Default whisper model (must be installed to be used)."),
-    key("FFDSL_ENABLE_FREI0R", &["frei0r"], Tier::Harmless, Kind::Bool, "effects.video_plugins (installed frei0r plugins only)."),
-    key("FFDSL_ENABLE_LADSPA", &["ladspa"], Tier::Harmless, Kind::Bool, "audio.plugins (libraries you copied in only)."),
-    key("FFDSL_HW_FILTERS", &["gpu", "hw_filters"], Tier::Harmless, Kind::Text, "GPU filters in filter_complex: auto, off, or a list like vulkan,qsv."),
-    key("FFDSL_RUN_TIMEOUT_SECS", &["run_timeout"], Tier::Harmless, Kind::Text, "Stop a run after this many seconds (0 = no limit)."),
-    key("FFDSL_PROBE_TIMEOUT_SECS", &["probe_timeout"], Tier::Harmless, Kind::Text, "Stop a probe after this many seconds (0 = no limit)."),
-    key("FFDSL_SIDECARS", &["sidecars"], Tier::Harmless, Kind::Bool, "Write <output>.ffdsl.json next to outputs."),
-    key("FFDSL_COMPONENTS_DIR", &["components_dir"], Tier::TerminalOnly, Kind::Text, "Where optional components are installed."),
-    key("FFDSL_JOURNAL", &["journal"], Tier::TerminalOnly, Kind::Bool, "Record jobs."),
-    key("FFDSL_JOURNAL_DIR", &["journal_dir"], Tier::TerminalOnly, Kind::Text, "Where job records are kept."),
-    key("FFDSL_HASH_MAX_MB", &["hash_max_mb"], Tier::TerminalOnly, Kind::Text, "Largest file hashed in job records."),
+    key(
+        "FFDSL_ALLOWED_DIRS",
+        &["dirs", "allowed_dirs"],
+        Tier::Protected,
+        Kind::Dirs,
+        "Folders inputs and outputs must be in (; on Windows). Empty = anywhere.",
+    ),
+    key(
+        "FFDSL_ALLOW_URLS",
+        &["urls"],
+        Tier::Protected,
+        Kind::Bool,
+        "Allow URL inputs (https://, rtsp://).",
+    ),
+    key(
+        "FFDSL_ALLOW_FILTER_COMPLEX",
+        &["filter_complex"],
+        Tier::Protected,
+        Kind::Bool,
+        "Allow raw filter_complex (allowlisted filters only).",
+    ),
+    key(
+        "FFDSL_ENABLE_AVISYNTH",
+        &["avisynth"],
+        Tier::Protected,
+        Kind::Bool,
+        "Accept .avs script inputs (scripts run code).",
+    ),
+    key(
+        "FFDSL_ENABLE_VAPOURSYNTH",
+        &["vapoursynth"],
+        Tier::Protected,
+        Kind::Bool,
+        "Accept .vpy script inputs (scripts run code).",
+    ),
+    key(
+        "FFDSL_ENABLE_STABILISE",
+        &["stabilise", "stabilize"],
+        Tier::Harmless,
+        Kind::Bool,
+        "effects.stabilise (vid.stab).",
+    ),
+    key(
+        "FFDSL_ENABLE_RUBBERBAND",
+        &["rubberband"],
+        Tier::Harmless,
+        Kind::Bool,
+        "audio.pitch_semitones and better speed changes.",
+    ),
+    key(
+        "FFDSL_ENABLE_LIBPLACEBO",
+        &["libplacebo"],
+        Tier::Harmless,
+        Kind::Bool,
+        "effects.hdr_to_sdr (needs a Vulkan GPU).",
+    ),
+    key(
+        "FFDSL_ENABLE_VMAF",
+        &["vmaf"],
+        Tier::Harmless,
+        Kind::Bool,
+        "ffmpeg_compare_quality.",
+    ),
+    key(
+        "FFDSL_ENABLE_LENSFUN",
+        &["lensfun"],
+        Tier::Harmless,
+        Kind::Bool,
+        "effects.lens_correction (needs the database).",
+    ),
+    key(
+        "FFDSL_ENABLE_WHISPER",
+        &["whisper"],
+        Tier::Harmless,
+        Kind::Bool,
+        "ffmpeg_transcribe (needs a model).",
+    ),
+    key(
+        "FFDSL_WHISPER_MODEL",
+        &["whisper_model"],
+        Tier::Harmless,
+        Kind::Text,
+        "Default whisper model (must be installed to be used).",
+    ),
+    key(
+        "FFDSL_ENABLE_FREI0R",
+        &["frei0r"],
+        Tier::Harmless,
+        Kind::Bool,
+        "effects.video_plugins (installed frei0r plugins only).",
+    ),
+    key(
+        "FFDSL_ENABLE_LADSPA",
+        &["ladspa"],
+        Tier::Harmless,
+        Kind::Bool,
+        "audio.plugins (libraries you copied in only).",
+    ),
+    key(
+        "FFDSL_HW_FILTERS",
+        &["gpu", "hw_filters"],
+        Tier::Harmless,
+        Kind::Text,
+        "GPU filters in filter_complex: auto, off, or a list like vulkan,qsv.",
+    ),
+    key(
+        "FFDSL_RUN_TIMEOUT_SECS",
+        &["run_timeout"],
+        Tier::Harmless,
+        Kind::Text,
+        "Stop a run after this many seconds (0 = no limit).",
+    ),
+    key(
+        "FFDSL_PROBE_TIMEOUT_SECS",
+        &["probe_timeout"],
+        Tier::Harmless,
+        Kind::Text,
+        "Stop a probe after this many seconds (0 = no limit).",
+    ),
+    key(
+        "FFDSL_SIDECARS",
+        &["sidecars"],
+        Tier::Harmless,
+        Kind::Bool,
+        "Write <output>.ffdsl.json next to outputs.",
+    ),
+    key(
+        "FFDSL_COMPONENTS_DIR",
+        &["components_dir"],
+        Tier::TerminalOnly,
+        Kind::Text,
+        "Where optional components are installed.",
+    ),
+    key(
+        "FFDSL_JOURNAL",
+        &["journal"],
+        Tier::TerminalOnly,
+        Kind::Bool,
+        "Record jobs.",
+    ),
+    key(
+        "FFDSL_JOURNAL_DIR",
+        &["journal_dir"],
+        Tier::TerminalOnly,
+        Kind::Text,
+        "Where job records are kept.",
+    ),
+    key(
+        "FFDSL_HASH_MAX_MB",
+        &["hash_max_mb"],
+        Tier::TerminalOnly,
+        Kind::Text,
+        "Largest file hashed in job records.",
+    ),
 ];
 
 /// Find a setting by name or alias (case-insensitive).
@@ -421,7 +565,10 @@ pub fn plan_changes(
         let info = find_key(name).ok_or_else(|| {
             format!(
                 "unknown setting {name:?}; known: {}",
-                KEYS.iter().map(|k| k.aliases.first().copied().unwrap_or(k.name)).collect::<Vec<_>>().join(", ")
+                KEYS.iter()
+                    .map(|k| k.aliases.first().copied().unwrap_or(k.name))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             )
         })?;
         if from_ai && info.tier == Tier::TerminalOnly {
@@ -488,7 +635,11 @@ pub fn describe_changes(changes: &[Change]) -> Vec<String> {
                 (Some(Kind::Bool), Some("0")) => "Turn OFF".to_string(),
                 _ => format!("Set to {} (was {})", show(&c.new), show(&c.old)),
             };
-            format!("{verb}: {} - {what}{}", c.name, if c.widens { "  [widens access]" } else { "" })
+            format!(
+                "{verb}: {} - {what}{}",
+                c.name,
+                if c.widens { "  [widens access]" } else { "" }
+            )
         })
         .collect()
 }
@@ -532,7 +683,10 @@ impl LivePolicy {
     /// The policy in force now.
     pub fn get(&self) -> Arc<Policy> {
         let mut inner = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let stamp = self.path.as_deref().and_then(|p| fs::metadata(p).and_then(|m| m.modified()).ok());
+        let stamp = self
+            .path
+            .as_deref()
+            .and_then(|p| fs::metadata(p).and_then(|m| m.modified()).ok());
         let expired = inner.next_expiry.is_some_and(|t| now_secs() >= t);
         if stamp != inner.stamp || expired {
             match Policy::from_lookup(lookup()) {
@@ -616,7 +770,9 @@ pub fn ai_change(req: &SettingsChangeRequest) -> Result<serde_json::Value, Strin
     let (changes, mut next) = plan_changes(&file, &requested, true)?;
     let changes: Vec<Change> = changes.into_iter().filter(|c| c.old != c.new).collect();
     if changes.is_empty() {
-        return Ok(serde_json::json!({ "applied": false, "note": "Those settings already have these values; nothing to change." }));
+        return Ok(
+            serde_json::json!({ "applied": false, "note": "Those settings already have these values; nothing to change." }),
+        );
     }
     let widens = changes.iter().any(|c| c.widens);
     if widens && !crate::totp::enrolled() {
@@ -652,7 +808,9 @@ pub fn ai_change(req: &SettingsChangeRequest) -> Result<serde_json::Value, Strin
             "Approve only if you asked for this."
         }
     );
-    audit(&serde_json::json!({ "event": "requested", "by": "ai", "changes": changes, "reason": reason, "widens": widens }));
+    audit(
+        &serde_json::json!({ "event": "requested", "by": "ai", "changes": changes, "reason": reason, "widens": widens }),
+    );
 
     let via = match crate::dialog::ask("ffdsl: approve a settings change", &text, widens) {
         crate::dialog::Answer::Approved(code) => {
@@ -718,7 +876,10 @@ fn print_settings() {
         "Settings file: {}",
         path.as_ref().map_or("(none)".into(), |p| p.display().to_string())
     );
-    println!("{:<28} {:<13} {:<12} {:<14} value", "setting", "tier", "source", "alias");
+    println!(
+        "{:<28} {:<13} {:<12} {:<14} value",
+        "setting", "tier", "source", "alias"
+    );
     for e in effective(&file.unwrap_or_default()) {
         let alias = find_key(e.name).and_then(|k| k.aliases.first().copied()).unwrap_or("");
         let tier = match e.tier {
@@ -738,7 +899,11 @@ fn print_settings() {
     }
     println!(
         "\n2FA for AI-requested protected changes: {}",
-        if crate::totp::enrolled() { "enrolled" } else { "not enrolled (ffdsl-mcp config 2fa enroll)" }
+        if crate::totp::enrolled() {
+            "enrolled"
+        } else {
+            "not enrolled (ffdsl-mcp config 2fa enroll)"
+        }
     );
 }
 
@@ -750,7 +915,10 @@ fn terminal_change(requested: &[(String, Option<String>)]) -> Result<(), String>
     for line in describe_changes(&changes) {
         println!("{line}");
     }
-    println!("Saved to {}. A running server applies it on its next request.", path.display());
+    println!(
+        "Saved to {}. A running server applies it on its next request.",
+        path.display()
+    );
     audit(&serde_json::json!({ "event": "changed", "by": "terminal", "changes": changes }));
     Ok(())
 }
@@ -773,7 +941,10 @@ pub fn cli(args: &[String]) -> i32 {
             Ok(())
         }
         "path" => {
-            println!("{}", settings_path().map_or("(none)".into(), |p| p.display().to_string()));
+            println!(
+                "{}",
+                settings_path().map_or("(none)".into(), |p| p.display().to_string())
+            );
             Ok(())
         }
         "set" => match (args.get(1), args.get(2)) {
@@ -867,7 +1038,11 @@ mod tests {
         assert!(!widens(urls, Some("1"), None));
         let dirs = find_key("dirs").unwrap();
         let sep = if cfg!(windows) { ";" } else { ":" };
-        let (a, b) = if cfg!(windows) { (r"C:\A", r"D:\B") } else { ("/a", "/b") };
+        let (a, b) = if cfg!(windows) {
+            (r"C:\A", r"D:\B")
+        } else {
+            ("/a", "/b")
+        };
         let both = format!("{a}{sep}{b}");
         assert!(!widens(dirs, Some(&both), Some(a)), "removing a folder narrows");
         assert!(widens(dirs, Some(a), Some(&both)), "adding a folder widens");
@@ -875,7 +1050,10 @@ mod tests {
         assert!(widens(dirs, Some(&both), None));
         assert!(!widens(dirs, None, Some(a)), "restricting \"anywhere\" narrows");
         let whisper = find_key("whisper").unwrap();
-        assert!(!widens(whisper, Some("0"), Some("1")), "harmless tier never needs the code");
+        assert!(
+            !widens(whisper, Some("0"), Some("1")),
+            "harmless tier never needs the code"
+        );
     }
 
     #[test]
@@ -888,7 +1066,9 @@ mod tests {
         let e = plan_changes(&f, &[("journal_dir".into(), Some("C:\\x".into()))], true).unwrap_err();
         assert!(e.contains("terminal"), "{e}");
         assert!(plan_changes(&f, &[("whisper_model".into(), Some("huge".into()))], true).is_err());
-        assert!(plan_changes(&f, &[("bogus".into(), Some("1".into()))], true).unwrap_err().contains("known"));
+        assert!(plan_changes(&f, &[("bogus".into(), Some("1".into()))], true)
+            .unwrap_err()
+            .contains("known"));
         let (c, _) = plan_changes(&f, &[("urls".into(), Some("1".into()))], true).unwrap();
         assert!(c[0].widens);
         assert!(describe_changes(&c)[0].contains("Turn ON") && describe_changes(&c)[0].contains("widens"));

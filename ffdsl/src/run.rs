@@ -25,9 +25,7 @@ pub struct RunOptions {
 impl RunOptions {
     /// Options with the given timeout.
     pub fn with_timeout(timeout: Duration) -> Self {
-        Self {
-            timeout: Some(timeout),
-        }
+        Self { timeout: Some(timeout) }
     }
 }
 

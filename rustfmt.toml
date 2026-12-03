@@ -1,0 +1,2 @@
+# Matches the line length the code was written to; see CONTRIBUTING.md.
+max_width = 120

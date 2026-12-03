@@ -192,10 +192,7 @@ mod tests {
     #[test]
     fn maps_precede_codec_args() {
         let output = Output::new("out.mp4").map("[scaled]").video_codec("libx264");
-        assert_eq!(
-            output.to_args(),
-            vec!["-map", "[scaled]", "-c:v", "libx264", "out.mp4"]
-        );
+        assert_eq!(output.to_args(), vec!["-map", "[scaled]", "-c:v", "libx264", "out.mp4"]);
     }
 
     #[test]
@@ -203,7 +200,10 @@ mod tests {
         use crate::filter_graph::{FilterGraph, FilterNode};
         let good = FilterGraph::new().node(FilterNode::new("hflip").input("0:v").output("f"));
         let out = Output::new("o.mp4").filter_graph(&good).unwrap().map("[f]");
-        assert_eq!(out.to_args(), ["-filter_complex", "[0:v]hflip[f]", "-map", "[f]", "o.mp4"]);
+        assert_eq!(
+            out.to_args(),
+            ["-filter_complex", "[0:v]hflip[f]", "-map", "[f]", "o.mp4"]
+        );
 
         let bad = FilterGraph::new().node(FilterNode::new("hflip").input("missing"));
         assert!(Output::new("o.mp4").filter_graph(&bad).is_err());

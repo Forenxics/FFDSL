@@ -173,10 +173,19 @@ pub fn parse_ffprobe_json(json: &str) -> Result<MediaInfo, FfmpegError> {
 }
 
 fn probe_args(path: &Path) -> Vec<OsString> {
-    let mut args: Vec<OsString> = ["-hide_banner", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-i"]
-        .into_iter()
-        .map(OsString::from)
-        .collect();
+    let mut args: Vec<OsString> = [
+        "-hide_banner",
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        "-i",
+    ]
+    .into_iter()
+    .map(OsString::from)
+    .collect();
     // Passed as an OsString, so non-UTF-8 paths are preserved exactly.
     args.push(path.as_os_str().to_owned());
     args
@@ -294,6 +303,9 @@ mod tests {
 
     #[test]
     fn rejects_non_json() {
-        assert!(matches!(parse_ffprobe_json("not json"), Err(FfmpegError::ProbeParse(_))));
+        assert!(matches!(
+            parse_ffprobe_json("not json"),
+            Err(FfmpegError::ProbeParse(_))
+        ));
     }
 }

@@ -150,7 +150,10 @@ fn component_error(rows: &[ComponentStatus], c: Component) -> CallToolResult {
         }
         why.join("; ")
     });
-    tool_error(format!("the optional {} component isn't usable: {detail}. See ffmpeg_components.", c.name()))
+    tool_error(format!(
+        "the optional {} component isn't usable: {detail}. See ffmpeg_components.",
+        c.name()
+    ))
 }
 
 /// Details of the job being run, before the pipeline exists.
@@ -164,7 +167,12 @@ struct JobInfo {
 }
 
 impl JobInfo {
-    fn new<T: Serialize + serde::de::DeserializeOwned>(tool: &'static str, req: &T, meta: Option<&JobMeta>, replay_of: Option<String>) -> Self {
+    fn new<T: Serialize + serde::de::DeserializeOwned>(
+        tool: &'static str,
+        req: &T,
+        meta: Option<&JobMeta>,
+        replay_of: Option<String>,
+    ) -> Self {
         Self {
             tool,
             request: jobs::compact_request(req),
@@ -440,13 +448,16 @@ impl FfdslServer {
         let mut job = JobInfo::new("ffmpeg_run", &req, req.job.as_ref(), replay_of);
         job.inputs.push(input_entry("main", &validated.main));
         for (i, p) in validated.append.iter().enumerate() {
-            job.inputs.push((format!("append[{i}]"), p.to_string_lossy().into_owned(), true));
+            job.inputs
+                .push((format!("append[{i}]"), p.to_string_lossy().into_owned(), true));
         }
         if let Some(p) = &validated.overlay {
-            job.inputs.push(("overlay".into(), p.to_string_lossy().into_owned(), true));
+            job.inputs
+                .push(("overlay".into(), p.to_string_lossy().into_owned(), true));
         }
         if let Some(p) = &validated.audio_track {
-            job.inputs.push(("audio_track".into(), p.to_string_lossy().into_owned(), true));
+            job.inputs
+                .push(("audio_track".into(), p.to_string_lossy().into_owned(), true));
         }
         job.warnings = plan.as_ref().map(|p| p.notes.clone()).unwrap_or_default();
         // Pre-passes (stabilise analysis) first; they write only work files.
@@ -506,7 +517,8 @@ impl FfdslServer {
             tools::contact_sheet(&req, &main, &out, duration).map_err(tool_error)
         }
         .await;
-        self.finish_recipe(pipeline, req.execute, total, meta, client, job).await
+        self.finish_recipe(pipeline, req.execute, total, meta, client, job)
+            .await
     }
 
     async fn gif(
@@ -526,7 +538,8 @@ impl FfdslServer {
                 .map_err(tool_error)
         });
         let total = Some(req.length_secs.unwrap_or(5.0));
-        self.finish_recipe(pipeline, req.execute, total, meta, client, job).await
+        self.finish_recipe(pipeline, req.execute, total, meta, client, job)
+            .await
     }
 
     async fn extract_audio(
@@ -550,7 +563,8 @@ impl FfdslServer {
             tools::extract_audio(&req, &main, &out, info.audio_codec() == Some("aac")).map_err(tool_error)
         }
         .await;
-        self.finish_recipe(pipeline, req.execute, total, meta, client, job).await
+        self.finish_recipe(pipeline, req.execute, total, meta, client, job)
+            .await
     }
 }
 
@@ -683,7 +697,8 @@ impl FfdslServer {
 
 /// Deserialize a replayed request for `tool`.
 fn replayed<T: serde::de::DeserializeOwned>(tool: &str, request: Value) -> Step<T> {
-    serde_json::from_value(request).map_err(|e| tool_error(format!("the changed request is not a valid {tool} request: {e}")))
+    serde_json::from_value(request)
+        .map_err(|e| tool_error(format!("the changed request is not a valid {tool} request: {e}")))
 }
 
 #[tool_router]
@@ -698,7 +713,12 @@ impl FfdslServer {
 
     #[tool(
         description = "Inspect a media file with ffprobe: container, duration, size, bitrate, and per-stream codec, resolution, frame rate, pixel format, sample rate and channels. Use this before choosing encoding options. `path` must be absolute.",
-        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn ffmpeg_probe(&self, Parameters(req): Parameters<ProbeRequest>) -> Result<CallToolResult, McpError> {
         let target = match self.policy().check_input(&req.path) {
@@ -713,7 +733,12 @@ impl FfdslServer {
 
     #[tool(
         description = "Build an ffmpeg command from a structured description and return it WITHOUT running it: the display string, the exact argv, the expected output duration, and warnings. Supports named `effects` (fit/frame, rotate, speed, reverse, colour, black_and_white/sepia look, denoise, sharpen, vignette, grain, text overlays, fade_in/fade_out, audio volume/loudness/denoise/bass/treble/mute), `append` (join clips), `overlay` (logo image) and `audio_track` (music mix or replace). Always call this first and show the command to the user; then call ffmpeg_run with the same arguments to execute.",
-        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn ffmpeg_build_command(
         &self,
@@ -724,7 +749,12 @@ impl FfdslServer {
 
     #[tool(
         description = "Build and EXECUTE an ffmpeg pipeline, writing the output file, and wait for it to finish (progress notifications are sent if the client asks for them). Takes the same arguments as ffmpeg_build_command; preview with that first. Fails without changing anything if the output exists and overwrite is false. Returns the exit code, final progress, elapsed time, exact argv, and `job`: the id and paths of the job record (a detailed, replayable account of the run). Give `job: {label, group, notes}` to describe the step in the record.",
-        annotations(read_only_hint = false, destructive_hint = true, idempotent_hint = false, open_world_hint = false)
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn ffmpeg_run(
         &self,
@@ -737,7 +767,12 @@ impl FfdslServer {
 
     #[tool(
         description = "List the ffmpeg filters on this computer and whether this server allows each one in a raw filter_complex (blocked ones come with the reason). Without arguments it returns the allowed filters; pass `query` (e.g. \"blur\", \"echo\", \"transition\") to search the whole ffmpeg build, or `status: \"blocked\"` to see what is refused. GPU filters (e.g. scale_vulkan, scale_qsv) are allowed for the GPU types that pass a test run on this computer; `hardware` lists them. Use it before writing a filter_complex, or when the user asks what effects are available.",
-        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn ffmpeg_list_filters(
         &self,
@@ -749,7 +784,11 @@ impl FfdslServer {
             // GPU types are tested once per process (a few seconds the first time).
             let view = filters::HwView {
                 off: setting == HwSetting::Off,
-                statuses: if setting == HwSetting::Off { Vec::new() } else { hw::detect(&setting).to_vec() },
+                statuses: if setting == HwSetting::Off {
+                    Vec::new()
+                } else {
+                    hw::detect(&setting).to_vec()
+                },
             };
             Ok::<_, String>((text, view))
         })
@@ -769,7 +808,12 @@ impl FfdslServer {
 
     #[tool(
         description = "Save one frame of a video as an image (.png, .jpg or .webp). Default time: 10% into the video; default width: the video's. Dry run unless execute=true: first call without execute and show the command, then repeat with execute=true.",
-        annotations(read_only_hint = false, destructive_hint = true, idempotent_hint = false, open_world_hint = false)
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn ffmpeg_thumbnail(
         &self,
@@ -782,7 +826,12 @@ impl FfdslServer {
 
     #[tool(
         description = "Make a contact sheet: a grid of frames sampled evenly across the whole video, saved as one image (.png, .jpg or .webp). Defaults: 4 columns x 4 rows, 320 px per frame. Dry run unless execute=true.",
-        annotations(read_only_hint = false, destructive_hint = true, idempotent_hint = false, open_world_hint = false)
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn ffmpeg_contact_sheet(
         &self,
@@ -795,7 +844,12 @@ impl FfdslServer {
 
     #[tool(
         description = "Turn part of a video into an animated, looping GIF with an optimised palette. Defaults: start 0 s, 5 s long, 480 px wide, 12 fps (length is capped at 30 s). Dry run unless execute=true.",
-        annotations(read_only_hint = false, destructive_hint = true, idempotent_hint = false, open_world_hint = false)
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn ffmpeg_gif(
         &self,
@@ -808,7 +862,12 @@ impl FfdslServer {
 
     #[tool(
         description = "Extract the audio track to its own file. The format follows the output extension: .mp3, .m4a/.aac, .wav, .flac, .opus or .ogg; an AAC source going to .m4a is copied without re-encoding. Dry run unless execute=true.",
-        annotations(read_only_hint = false, destructive_hint = true, idempotent_hint = false, open_world_hint = false)
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn ffmpeg_extract_audio(
         &self,
@@ -821,9 +880,17 @@ impl FfdslServer {
 
     #[tool(
         description = "Show the optional components (stabilise, rubberband, libplacebo, vmaf, lensfun, whisper, frei0r, ladspa, avisynth, vapoursynth): what each adds, whether it is enabled, compiled into ffmpeg and installed, the setting that turns it on and the command that installs it. Installed frei0r/LADSPA plugins and whisper models are listed under `items`. Use it before an effect that needs a component, or when the user asks what extras are available.",
-        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
-    async fn ffmpeg_components(&self, Parameters(_req): Parameters<ComponentsRequest>) -> Result<CallToolResult, McpError> {
+    async fn ffmpeg_components(
+        &self,
+        Parameters(_req): Parameters<ComponentsRequest>,
+    ) -> Result<CallToolResult, McpError> {
         let (rows, _) = self.components_status().await;
         let dir = self.policy().components.dir.as_ref().map(|d| d.display().to_string());
         Ok(json_result(&serde_json::json!({
@@ -835,7 +902,12 @@ impl FfdslServer {
 
     #[tool(
         description = "Transcribe speech to subtitles or text with whisper (optional component): writes .srt (subtitles with timings), .txt or .json. `language` is a two-letter code or \"auto\"; `translate: true` gives English. Dry run unless execute=true. Burn the .srt in afterwards, or keep it as a sidecar file.",
-        annotations(read_only_hint = false, destructive_hint = true, idempotent_hint = false, open_world_hint = false)
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn ffmpeg_transcribe(
         &self,
@@ -848,7 +920,12 @@ impl FfdslServer {
 
     #[tool(
         description = "Score how close a processed video is to the original (optional vmaf component): VMAF (0-100, perceptual), PSNR and SSIM. The distorted video is scaled to the reference's size. Use it to compare encodes, e.g. after choosing a crf. Writes nothing.",
-        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn ffmpeg_compare_quality(
         &self,
@@ -859,7 +936,12 @@ impl FfdslServer {
 
     #[tool(
         description = "Show ffdsl's settings: every setting with its value, where it comes from (the app's environment, the settings file, or the default), whether it is harmless, protected or terminal-only, and whether an authenticator app is set up. Use it before ffmpeg_settings_change, or when the user asks what is switched on.",
-        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn ffmpeg_settings(&self, Parameters(_req): Parameters<SettingsRequest>) -> Result<CallToolResult, McpError> {
         let path = crate::settings::settings_path();
@@ -879,7 +961,12 @@ impl FfdslServer {
 
     #[tool(
         description = "Ask to change ffdsl's settings, e.g. turn on an optional component: {\"changes\": {\"whisper\": \"on\"}, \"reason\": \"to make subtitles you asked for\"}. The user is asked to approve in a window on their desktop that shows the server's own description of the change: harmless changes need a Yes; changes that widen what you can do (URL inputs, raw filter_complex, AviSynth/VapourSynth scripts, more folders) need a code from the user's authenticator app and expire after 60 minutes unless `permanent`. Only ask for changes the user wants. Wait for the result; the window waits up to 55 s. Applies at once, no restart.",
-        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn ffmpeg_settings_change(
         &self,
@@ -897,7 +984,12 @@ impl FfdslServer {
 
     #[tool(
         description = "List recorded jobs, newest first: id, tool, status, time, label, group, input and output files. Every executed ffmpeg_run / recipe is recorded, successful or not. Filter with `query` (id, tool, label, group or path text), `group` or `status`. Use ffmpeg_get_job for the full account of one job.",
-        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn ffmpeg_list_jobs(&self, Parameters(req): Parameters<ListJobsRequest>) -> Result<CallToolResult, McpError> {
         let limit = req.limit.unwrap_or(20).clamp(1, 200);
@@ -913,7 +1005,12 @@ impl FfdslServer {
 
     #[tool(
         description = "The detailed account of a recorded job: the exact request (replayable), argv, ffmpeg and server versions, timings, warnings, every input and output with size, SHA-256 and probe summary, and which earlier job each input came from. Look it up by `id` or by `output_path` (\"how was this file made?\"). `lineage: true` adds every earlier job in the chain (the whole multi-step workflow). `format: \"markdown\"` returns a readable report; with `save_to` (an absolute .md path) it is also saved.",
-        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn ffmpeg_get_job(&self, Parameters(req): Parameters<GetJobRequest>) -> Result<CallToolResult, McpError> {
         let journal = self.journal.clone();
@@ -924,7 +1021,11 @@ impl FfdslServer {
                 (None, Some(path)) => journal.find_by_output(path)?,
                 _ => return Err("give exactly one of `id` or `output_path`".into()),
             };
-            let records = if req.lineage { journal.lineage(record) } else { vec![record] };
+            let records = if req.lineage {
+                journal.lineage(record)
+            } else {
+                vec![record]
+            };
             match req.format {
                 ReportFormat::Json => {
                     if req.save_to.is_some() {
@@ -942,7 +1043,9 @@ impl FfdslServer {
                     if let Some(raw) = &req.save_to {
                         let path = policy.check_report_output(raw)?;
                         std::fs::write(&path, md).map_err(|e| format!("could not write {}: {e}", path.display()))?;
-                        result.content.push(ContentBlock::text(format!("Saved to {}", path.display())));
+                        result
+                            .content
+                            .push(ContentBlock::text(format!("Saved to {}", path.display())));
                     }
                     Ok(result)
                 }
@@ -958,7 +1061,12 @@ impl FfdslServer {
 
     #[tool(
         description = "Repeat a recorded job, as-is or changed. `changes` is a JSON merge patch (RFC 7396) over the recorded request: give only what differs, e.g. a new `input` and `output` to apply the same effects to another file, or {\"effects\": {\"speed\": 2}}; `null` removes a field. `overwrite` resets to false unless `changes` sets it. Dry run unless execute=true: first call without execute and show the command, then repeat with execute=true. The new job's record links back via `replay_of`.",
-        annotations(read_only_hint = false, destructive_hint = true, idempotent_hint = false, open_world_hint = false)
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn ffmpeg_replay_job(
         &self,
@@ -982,7 +1090,9 @@ impl FfdslServer {
         }
         if let Some(changes) = &req.changes {
             if !changes.is_object() {
-                return Ok(tool_error("changes must be a JSON object (a merge patch over the recorded request)"));
+                return Ok(tool_error(
+                    "changes must be a JSON object (a merge patch over the recorded request)",
+                ));
             }
             jobs::merge_patch(&mut request, changes);
         }
@@ -1009,11 +1119,17 @@ impl FfdslServer {
                 Err(e) => e,
             },
             "ffmpeg_thumbnail" => match replayed::<ThumbnailRequest>(tool, request) {
-                Ok(r) => self.thumbnail(ThumbnailRequest { execute, ..r }, replay_of, &meta, client).await,
+                Ok(r) => {
+                    self.thumbnail(ThumbnailRequest { execute, ..r }, replay_of, &meta, client)
+                        .await
+                }
                 Err(e) => e,
             },
             "ffmpeg_contact_sheet" => match replayed::<ContactSheetRequest>(tool, request) {
-                Ok(r) => self.contact_sheet(ContactSheetRequest { execute, ..r }, replay_of, &meta, client).await,
+                Ok(r) => {
+                    self.contact_sheet(ContactSheetRequest { execute, ..r }, replay_of, &meta, client)
+                        .await
+                }
                 Err(e) => e,
             },
             "ffmpeg_gif" => match replayed::<GifRequest>(tool, request) {
@@ -1021,14 +1137,23 @@ impl FfdslServer {
                 Err(e) => e,
             },
             "ffmpeg_extract_audio" => match replayed::<ExtractAudioRequest>(tool, request) {
-                Ok(r) => self.extract_audio(ExtractAudioRequest { execute, ..r }, replay_of, &meta, client).await,
+                Ok(r) => {
+                    self.extract_audio(ExtractAudioRequest { execute, ..r }, replay_of, &meta, client)
+                        .await
+                }
                 Err(e) => e,
             },
             "ffmpeg_transcribe" => match replayed::<TranscribeRequest>(tool, request) {
-                Ok(r) => self.transcribe(TranscribeRequest { execute, ..r }, replay_of, &meta, client).await,
+                Ok(r) => {
+                    self.transcribe(TranscribeRequest { execute, ..r }, replay_of, &meta, client)
+                        .await
+                }
                 Err(e) => e,
             },
-            other => tool_error(format!("job {} was made by {other}, which can't be replayed", record.id)),
+            other => tool_error(format!(
+                "job {} was made by {other}, which can't be replayed",
+                record.id
+            )),
         };
         let note = format!(
             "{} job {} ({}) with this request:\n{shown}",

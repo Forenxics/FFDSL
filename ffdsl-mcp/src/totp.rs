@@ -184,7 +184,10 @@ fn prompt_code(prompt: &str) -> Result<String, String> {
     print!("{prompt}");
     std::io::stdout().flush().map_err(|e| e.to_string())?;
     let mut line = String::new();
-    std::io::stdin().lock().read_line(&mut line).map_err(|e| e.to_string())?;
+    std::io::stdin()
+        .lock()
+        .read_line(&mut line)
+        .map_err(|e| e.to_string())?;
     Ok(line.trim().to_string())
 }
 
@@ -204,22 +207,39 @@ fn enroll(replace: bool) -> Result<(), String> {
         return Err("enrolment must be done interactively in a terminal".into());
     }
     if enrolled() && !replace {
-        return Err("an authenticator is already enrolled; use `ffdsl-mcp config 2fa enroll --replace` to start over".into());
+        return Err(
+            "an authenticator is already enrolled; use `ffdsl-mcp config 2fa enroll --replace` to start over".into(),
+        );
     }
     let mut secret = [0u8; 20];
     getrandom::fill(&mut secret).map_err(|e| format!("no secure random numbers: {e}"))?;
     let b32 = base32_encode(&secret);
-    let user = std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_else(|_| "user".into());
-    let host = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_default();
-    let label = if host.is_empty() { user } else { format!("{user}@{host}") };
+    let user = std::env::var("USERNAME")
+        .or_else(|_| std::env::var("USER"))
+        .unwrap_or_else(|_| "user".into());
+    let host = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_default();
+    let label = if host.is_empty() {
+        user
+    } else {
+        format!("{user}@{host}")
+    };
     let uri = format!("otpauth://totp/ffdsl:{label}?secret={b32}&issuer=ffdsl&algorithm=SHA1&digits=6&period=30");
     println!("Scan this with your authenticator app (Microsoft/Google Authenticator, Aegis, 1Password, ...):\n");
     match qr(&uri) {
         Some(q) => println!("{q}"),
         None => println!("(the QR code could not be drawn)"),
     }
-    let grouped: Vec<String> = b32.as_bytes().chunks(4).map(|c| String::from_utf8_lossy(c).into_owned()).collect();
-    println!("Or enter this key manually (time-based, 6 digits, 30 s): {}\n", grouped.join(" "));
+    let grouped: Vec<String> = b32
+        .as_bytes()
+        .chunks(4)
+        .map(|c| String::from_utf8_lossy(c).into_owned())
+        .collect();
+    println!(
+        "Or enter this key manually (time-based, 6 digits, 30 s): {}\n",
+        grouped.join(" ")
+    );
     for _ in 0..3 {
         let code = prompt_code("Enter the 6-digit code the app now shows: ")?;
         if let Some(step) = verify(&secret, &code, now_secs(), None) {
@@ -231,9 +251,7 @@ fn enroll(replace: bool) -> Result<(), String> {
                 locked_until: 0,
             })?;
             settings::audit(&serde_json::json!({ "event": "2fa_enrolled", "by": "terminal" }));
-            println!(
-                "Enrolled. The AI can now ask for protected settings changes; you approve each with a code."
-            );
+            println!("Enrolled. The AI can now ask for protected settings changes; you approve each with a code.");
             return Ok(());
         }
         println!("That code doesn't match; check the app shows ffdsl and the computer's clock is right.");
@@ -272,7 +290,10 @@ pub fn cli(args: &[String]) -> Result<(), String> {
                 Some(s) => {
                     println!("Enrolled since {}.", s.enrolled);
                     if s.locked_until > now_secs() {
-                        println!("Locked after wrong codes for another {} s.", s.locked_until - now_secs());
+                        println!(
+                            "Locked after wrong codes for another {} s.",
+                            s.locked_until - now_secs()
+                        );
                     }
                 }
                 None => println!("Not enrolled. Set up with: ffdsl-mcp config 2fa enroll"),
@@ -292,14 +313,23 @@ mod tests {
         // RFC 6238 appendix B, SHA-1, secret "12345678901234567890"; the
         // 8-digit values' last 6 digits.
         let secret = b"12345678901234567890";
-        for (t, want) in [(59u64, 287_082u32), (1_111_111_109, 81_804), (1_111_111_111, 50_471), (1_234_567_890, 5_924), (2_000_000_000, 279_037)] {
+        for (t, want) in [
+            (59u64, 287_082u32),
+            (1_111_111_109, 81_804),
+            (1_111_111_111, 50_471),
+            (1_234_567_890, 5_924),
+            (2_000_000_000, 279_037),
+        ] {
             assert_eq!(hotp(secret, t / STEP), want, "t={t}");
         }
     }
 
     #[test]
     fn base32_round_trip() {
-        assert_eq!(base32_encode(b"12345678901234567890"), "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
+        assert_eq!(
+            base32_encode(b"12345678901234567890"),
+            "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+        );
         let data = [0u8, 1, 2, 250, 255, 7, 9];
         assert_eq!(base32_decode(&base32_encode(&data)).unwrap(), data);
         assert!(base32_decode("not base32!").is_none());
