@@ -109,6 +109,9 @@ pub struct Policy {
     pub hw: HwSetting,
     /// Optional components (`FFDSL_ENABLE_*`).
     pub components: ComponentSettings,
+    /// Problems that didn't stop the server (e.g. an allowed folder that
+    /// isn't there right now), for the log.
+    pub warnings: Vec<String>,
 }
 
 impl Default for Policy {
@@ -121,6 +124,7 @@ impl Default for Policy {
             probe_timeout: Some(Duration::from_secs(30)),
             hw: HwSetting::Auto,
             components: ComponentSettings::default(),
+            warnings: Vec::new(),
         }
     }
 }
@@ -172,7 +176,7 @@ impl Policy {
     ///
     /// A message naming the invalid variable.
     pub fn from_env() -> Result<Self, String> {
-        Self::from_lookup(|key| std::env::var_os(key))
+        Self::from_lookup(crate::settings::lookup())
     }
 
     /// Build the policy from any variable lookup (used by tests).
@@ -188,13 +192,20 @@ impl Policy {
                 if !dir.is_absolute() {
                     return Err(format!("FFDSL_ALLOWED_DIRS: {} is not an absolute path", dir.display()));
                 }
-                let canonical = dir
-                    .canonicalize()
-                    .map_err(|e| format!("FFDSL_ALLOWED_DIRS: {}: {e}", dir.display()))?;
-                if !canonical.is_dir() {
-                    return Err(format!("FFDSL_ALLOWED_DIRS: {} is not a directory", dir.display()));
+                match dir.canonicalize() {
+                    Ok(canonical) if canonical.is_dir() => policy.allowed_dirs.push(canonical),
+                    Ok(_) => return Err(format!("FFDSL_ALLOWED_DIRS: {} is not a directory", dir.display())),
+                    // Missing now (e.g. an unplugged drive): keep it, so the
+                    // list still restricts. It matches nothing until it
+                    // exists again (checked on each use).
+                    Err(e) => {
+                        policy.warnings.push(format!(
+                            "allowed folder {} is not available right now ({e}); files there are refused until it is",
+                            dir.display()
+                        ));
+                        policy.allowed_dirs.push(dir);
+                    }
                 }
-                policy.allowed_dirs.push(canonical);
             }
         }
         if let Some(v) = get("FFDSL_ALLOW_URLS") {
@@ -242,7 +253,12 @@ impl Policy {
     }
 
     fn within_allowed(&self, canonical: &Path) -> bool {
-        self.allowed_dirs.is_empty() || self.allowed_dirs.iter().any(|d| canonical.starts_with(d))
+        self.allowed_dirs.is_empty()
+            || self.allowed_dirs.iter().any(|d| {
+                // A folder that was missing at startup may exist now.
+                let d = d.canonicalize().unwrap_or_else(|_| d.clone());
+                canonical.starts_with(&d)
+            })
     }
 
     fn outside_message(&self, what: &str, path: &Path) -> String {
@@ -685,8 +701,19 @@ mod tests {
         assert!(Policy::from_lookup(vars(&[("FFDSL_ALLOW_URLS", "maybe")])).is_err());
         assert!(Policy::from_lookup(vars(&[("FFDSL_RUN_TIMEOUT_SECS", "soon")])).is_err());
         assert!(Policy::from_lookup(vars(&[("FFDSL_ALLOWED_DIRS", "relative/dir")])).is_err());
+        // A missing folder (unplugged drive) doesn't stop the server: it is
+        // kept, with a warning, and matches nothing until it exists.
         let missing = dir.join("does-not-exist");
-        assert!(Policy::from_lookup(vars(&[("FFDSL_ALLOWED_DIRS", &s(&missing))])).is_err());
+        let p = Policy::from_lookup(vars(&[("FFDSL_ALLOWED_DIRS", &s(&missing))])).unwrap();
+        assert_eq!(p.allowed_dirs, vec![missing.clone()]);
+        assert!(p.warnings.iter().any(|w| w.contains("not available")));
+        let elsewhere = dir.join("x.mp4");
+        fs::write(&elsewhere, b"x").unwrap();
+        assert!(p.check_input(&s(&elsewhere)).is_err(), "still restricted");
+        fs::create_dir_all(&missing).unwrap();
+        let inside = missing.join("y.mp4");
+        fs::write(&inside, b"x").unwrap();
+        assert!(p.check_input(&s(&inside)).is_ok(), "usable once it exists");
         fs::remove_dir_all(&dir).unwrap();
     }
 

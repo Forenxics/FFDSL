@@ -24,12 +24,15 @@
 //! logging goes to stderr.
 
 mod components;
+mod dialog;
 mod filters;
 mod hw;
 mod jobs;
 mod policy;
 mod server;
+mod settings;
 mod tools;
+mod totp;
 
 use rmcp::transport::stdio;
 use rmcp::ServiceExt;
@@ -70,6 +73,9 @@ async fn main() -> anyhow::Result<()> {
         policy.describe(),
         journal.settings.describe()
     );
+    for w in &policy.warnings {
+        tracing::warn!("{w}");
+    }
     if policy.allowed_dirs.is_empty() {
         tracing::warn!(
             "FFDSL_ALLOWED_DIRS is not set, so any absolute path with a media extension can be read or written. \

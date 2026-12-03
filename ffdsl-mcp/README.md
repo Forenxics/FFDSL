@@ -21,6 +21,8 @@ local, single-user use (e.g. from Claude Desktop).
 | `ffmpeg_components` | The optional components: what each adds, whether it is enabled, in ffmpeg and installed, its setting and install command; installed plugins/models under `items`. | read-only |
 | `ffmpeg_transcribe` | Speech to `.srt`/`.txt`/`.json` with whisper (optional component); `language` (two-letter or `auto`), `translate` to English, `model`. | destructive* |
 | `ffmpeg_compare_quality` | VMAF, PSNR and SSIM of a processed video against its original (optional component). Writes nothing. | read-only |
+| `ffmpeg_settings` | Every setting: value, where it comes from (app environment, settings file, default), tier, and whether an authenticator is enrolled. | read-only |
+| `ffmpeg_settings_change` | Ask to change settings; **you approve in a window on your desktop** (harmless: Yes/No; widening access: authenticator code). See [Settings](#settings). | changes settings |
 
 \* The recipe tools are **dry runs unless `execute: true`**: without it they
 return the same preview as `ffmpeg_build_command`. They share `input`,
@@ -205,7 +207,7 @@ rely on the model following the tool descriptions.
 - `ffmpeg_run` and `ffmpeg_probe` have timeouts. A cancelled request kills
   its ffmpeg process.
 
-**Configurable** (environment variables in the MCP client's server config):
+**Configurable** (see [Settings](#settings) for where they are set):
 
 | Variable | Default | Effect |
 |---|---|---|
@@ -216,7 +218,11 @@ rely on the model following the tool descriptions.
 | `FFDSL_PROBE_TIMEOUT_SECS` | `30` | `0` = no limit |
 | `FFDSL_HW_FILTERS` | `auto` | GPU filters in `filter_complex` (see below). `auto`: every GPU type that passes a test run on this computer; `off`: none; or a list such as `vulkan,qsv` (each still tested). |
 
-An invalid value stops the server at startup with a message. The active
+An invalid value stops the server at startup with a message (a later
+invalid edit of the settings file is logged and ignored, keeping the
+previous settings). An allowed folder that is missing (e.g. an unplugged
+drive) doesn't stop the server: it is kept in the list, so it still
+restricts, and files there are refused until it exists again. The active
 policy is logged to stderr and included in the server's `instructions`, so
 the model knows the rules.
 
@@ -324,6 +330,57 @@ it isn't usable. `stabilise` can't be combined with `append` yet (stabilise
 the clip, then join). Lens correction and HDR to SDR apply to the whole
 output.
 
+## Settings
+
+Every setting can come from three places, first match wins:
+
+1. **The app's environment** for the server (`.mcp.json` `env`, Clobster's
+   per-server variables). Use this only for values one app must force.
+2. **`settings.env`** in ffdsl's data folder (`%LOCALAPPDATA%\ffdsl\settings.env`;
+   `FFDSL_SETTINGS` overrides the path): `NAME=value` lines, shared by every
+   app that runs ffdsl.
+3. The default.
+
+A running server re-reads `settings.env` when it changes, so changes apply
+without a restart.
+
+**From a terminal** (you, trusted, no confirmation):
+
+```powershell
+ffdsl-mcp config                     # every setting, its value, source and tier
+ffdsl-mcp config set whisper on      # names or short aliases
+ffdsl-mcp config set dirs "C:\Users\me\Videos;E:\"
+ffdsl-mcp config unset gpu           # back to the default
+ffdsl-mcp config log                 # recent changes and AI requests
+ffdsl-mcp config 2fa enroll          # set up an authenticator app
+```
+
+**From the AI** with `ffmpeg_settings_change`: the server shows **its own
+description of the change in a window on your desktop** (always on top,
+55 s), so the AI can't reword it, and your answer goes straight to the
+server:
+
+| Tier | Settings | Approval |
+|---|---|---|
+| harmless | optional components that only use what you installed (stabilise, rubberband, libplacebo, vmaf, lensfun, whisper, frei0r, ladspa), whisper model, GPU filters, timeouts, sidecars; and turning *anything* off or removing folders | **Approve / Deny** |
+| protected | turning on URL inputs, raw `filter_complex`, AviSynth/VapourSynth scripts; adding folders (or clearing the list, which means "anywhere") | **a 6-digit code from your authenticator app**; lasts 60 minutes unless `permanent` or `minutes` |
+| terminal only | components/journal folders, hashing limit, the 2FA itself | not possible from the AI |
+
+The authenticator uses standard TOTP (RFC 6238: SHA-1, 6 digits, 30 s), so
+Microsoft/Google Authenticator, Aegis, 1Password etc. work. Enrolment is
+terminal-only (QR code plus a first code to confirm); each code works once;
+5 wrong codes lock code entry for 15 minutes; timed grants revert on their
+own. Every request, approval, denial and failed code is logged in
+`settings-audit.jsonl` next to `settings.env`. If no window can be shown (no
+desktop session), the tool falls back to asking in the chat: a Yes for
+harmless changes, the code for protected ones.
+
+**What this protects against:** the AI widening its own access *through
+ffdsl's tools*, for example after reading a manipulated file name or web
+page. It can't stop an AI that also has a general shell or file access as
+you (another MCP server, a computer-use tool) from editing `settings.env`
+directly; keep such tools in mind when you grant them.
+
 ## Connecting from Claude Desktop
 
 Install a copy of the server outside the build directory:
@@ -340,18 +397,14 @@ code, re-run `cargo install --path ffdsl-mcp` with Claude Desktop fully quit.
 Current Claude Desktop builds only start local MCP servers that come from
 **plugins** (`claude_desktop_config.json` is ignored). Install the plugin
 in `../cowork-plugin` (packaged as `ffdsl.plugin`); its `.mcp.json` runs the
-binary above and sets the policy variables. Other MCP clients that read a
-`mcpServers` config can use:
+binary above. Settings come from `settings.env` (see [Settings](#settings)),
+so the same configuration applies in every app. Other MCP clients that read
+a `mcpServers` config (Clobster, Cursor, …) only need the command:
 
 ```json
 {
   "mcpServers": {
-    "ffdsl": {
-      "command": "C:\\Users\\<you>\\.cargo\\bin\\ffdsl-mcp.exe",
-      "env": {
-        "FFDSL_ALLOWED_DIRS": "C:\\Users\\<you>\\Videos;C:\\Users\\<you>\\Downloads"
-      }
-    }
+    "ffdsl": { "command": "C:\\Users\\<you>\\.cargo\\bin\\ffdsl-mcp.exe" }
   }
 }
 ```

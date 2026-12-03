@@ -342,7 +342,7 @@ impl JournalSettings {
     ///
     /// A message naming the invalid variable.
     pub fn from_env() -> Result<Self, String> {
-        Self::from_lookup(|k| std::env::var_os(k))
+        Self::from_lookup(crate::settings::lookup())
     }
 
     /// Read from any variable lookup (used by tests).

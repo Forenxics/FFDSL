@@ -322,14 +322,14 @@ fn test_family(family: HwFamily) -> HwStatus {
 
 static DETECTED: OnceLock<Vec<HwStatus>> = OnceLock::new();
 
-/// Test every family `setting` permits (once per process; later calls
-/// return the cached result, and concurrent callers wait for the first).
+/// Test every GPU family (once per process; later calls return the cached
+/// result, and concurrent callers wait for the first), then apply `setting`.
 /// Restart the server after installing a GPU driver.
-pub fn detect(setting: &HwSetting) -> &'static [HwStatus] {
+pub fn detect(setting: &HwSetting) -> Vec<HwStatus> {
     #[cfg(test)]
     if let HwSetting::Assume(list) = setting {
         // Not cached: tests use different assumptions.
-        let statuses: Vec<HwStatus> = HwFamily::ALL
+        return HwFamily::ALL
             .into_iter()
             .map(|family| HwStatus {
                 family,
@@ -337,24 +337,25 @@ pub fn detect(setting: &HwSetting) -> &'static [HwStatus] {
                 detail: "assumed".into(),
             })
             .collect();
-        return Box::leak(statuses.into_boxed_slice());
     }
-    DETECTED.get_or_init(|| {
-        HwFamily::ALL
-            .into_iter()
-            .map(|family| {
-                if setting.permits(family) {
-                    test_family(family)
-                } else {
-                    HwStatus {
-                        family,
-                        available: false,
-                        detail: "disabled by FFDSL_HW_FILTERS".into(),
-                    }
+    // Every family is tested (once), whatever the setting, so a changed
+    // FFDSL_HW_FILTERS applies without a restart; the setting then
+    // filters the results.
+    let tested = DETECTED.get_or_init(|| HwFamily::ALL.into_iter().map(test_family).collect());
+    tested
+        .iter()
+        .map(|s| {
+            if setting.permits(s.family) {
+                s.clone()
+            } else {
+                HwStatus {
+                    family: s.family,
+                    available: false,
+                    detail: "disabled by FFDSL_HW_FILTERS".into(),
                 }
-            })
-            .collect()
-    })
+            }
+        })
+        .collect()
 }
 
 /// The families that passed (see [`detect`]).

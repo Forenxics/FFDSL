@@ -4,6 +4,39 @@ All notable changes to `ffdsl-mcp` are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/); versioning follows
 [SemVer](https://semver.org/), independent of `ffdsl`'s version.
 
+## [0.7.0] - 2026-12-03
+
+### Added
+- `settings.env` in ffdsl's data folder (`%LOCALAPPDATA%\ffdsl`; `FFDSL_SETTINGS`
+  overrides the path): every setting can be kept there and is shared by all
+  apps that run ffdsl. Lookup order: the app's environment, the file, the
+  default. A running server reloads it when it changes (and when a timed
+  grant expires); an invalid edit is logged and ignored.
+- `ffdsl-mcp config` (list), `config set <name|alias> <value>`, `config unset`,
+  `config path`, `config log`, `config 2fa enroll|status|disable`.
+- Tools `ffmpeg_settings` (every setting, its source and tier) and
+  `ffmpeg_settings_change`: the AI asks, the user approves in a window on
+  their desktop that shows the server's own description. Harmless changes
+  (optional components that only use what the user installed, whisper
+  model, GPU filters, timeouts, sidecars, and turning anything off) need
+  Approve; changes that widen access (URL inputs, raw `filter_complex`,
+  scripts, adding folders) need a TOTP code from an authenticator app
+  (RFC 6238; enrolment by QR code in the terminal only; single-use codes;
+  5 wrong codes lock for 15 minutes) and last 60 minutes unless `permanent`.
+  Terminal-only settings can't be changed by the AI. Chat fallback when no
+  window can be shown. Audit log `settings-audit.jsonl`.
+- New dependencies: `hmac`, `sha1` (TOTP), `qrcode` (enrolment QR in the
+  terminal), `getrandom` (the secret).
+
+### Fixed
+- An allowed folder that doesn't exist (e.g. an unplugged drive) no longer
+  stops the server from starting, which made all ffdsl tools disappear. It
+  is kept (still restricting) and works again once it exists.
+- The server now identifies itself as `ffdsl-mcp` with its version (it
+  reported the SDK's name, `rmcp`).
+- The GPU test runs for every GPU type, so a changed `FFDSL_HW_FILTERS`
+  applies without a restart.
+
 ## [0.6.0] - 2026-12-01
 
 ### Added

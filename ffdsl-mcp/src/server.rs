@@ -47,6 +47,7 @@ use crate::filters::{self, ListFiltersRequest};
 use crate::hw::{self, HwSetting};
 use crate::jobs::{self, JobContext, JobMeta, JobRef, Journal, Outcome};
 use crate::policy::{check_distinct, InputSource, Policy};
+use crate::settings::{LivePolicy, SettingsChangeRequest, SettingsRequest};
 use crate::tools::{
     self, build_pipeline, describe, needs_planning, pre_pass_pipelines, uses_components, validate, validate_recipe,
     CompareQualityRequest, ComponentsRequest, ContactSheetRequest, ExtractAudioRequest, GetJobRequest, GifRequest,
@@ -196,14 +197,21 @@ pub struct FfdslServer {
     // dispatch, which dead-code analysis doesn't see through.
     #[allow(dead_code)]
     tool_router: ToolRouter<Self>,
-    policy: Arc<Policy>,
+    /// The settings in force; reloaded when the settings file changes.
+    policy: Arc<LivePolicy>,
     journal: Arc<Journal>,
 }
 
 impl FfdslServer {
+    /// The settings in force now (the settings file is re-read when it
+    /// changes, so changes apply without a restart).
+    fn policy(&self) -> Arc<Policy> {
+        self.policy.get()
+    }
+
     fn probe_options(&self) -> ProbeOptions {
         ProbeOptions {
-            timeout: self.policy.probe_timeout,
+            timeout: self.policy().probe_timeout,
         }
     }
 
@@ -217,7 +225,7 @@ impl FfdslServer {
     /// Validate and build a pipeline request, probing inputs if effects or
     /// extra inputs need it.
     async fn prepare(&self, req: &PipelineRequest) -> Step<Prepared> {
-        let validated = validate(req, &self.policy).map_err(tool_error)?;
+        let validated = validate(req, &self.policy()).map_err(tool_error)?;
         let mut probed = Probed::default();
         if needs_planning(req) {
             for target in validated.probe_targets() {
@@ -230,7 +238,7 @@ impl FfdslServer {
             probed.available = self.components_status().await.1;
             if req.effects.as_ref().is_some_and(|e| e.stabilise.is_some()) {
                 let file = self
-                    .policy
+                    .policy()
                     .components
                     .tmp_dir()
                     .join(format!("stabilise-{}.trf", uuid::Uuid::now_v7().simple()));
@@ -252,8 +260,8 @@ impl FfdslServer {
     /// Every optional component's state, and what requests may use. Runs
     /// ffmpeg (once per process) and, for enabled scripts, a runtime test.
     async fn components_status(&self) -> (Vec<ComponentStatus>, Available) {
-        let settings = self.policy.components.clone();
-        let hw_setting = self.policy.hw.clone();
+        let settings = self.policy().components.clone();
+        let hw_setting = self.policy().hw.clone();
         tokio::task::spawn_blocking(move || components::status(&settings, &hw_setting))
             .await
             .unwrap_or_default()
@@ -270,7 +278,7 @@ impl FfdslServer {
         job: JobContext,
     ) -> CallToolResult {
         let options = RunOptions {
-            timeout: self.policy.run_timeout,
+            timeout: self.policy().run_timeout,
         };
         let (sender, forwarder) = match meta.get_progress_token() {
             Some(token) => {
@@ -365,7 +373,7 @@ impl FfdslServer {
             return None;
         }
         let journal = self.journal.clone();
-        let policy = self.policy.describe();
+        let policy = self.policy().describe();
         let probe = self.probe_options();
         let recorded = tokio::task::spawn_blocking(move || journal.record(job, outcome, policy, &probe)).await;
         Some(recorded.unwrap_or_else(|e| JobRef {
@@ -444,7 +452,7 @@ impl FfdslServer {
         // Pre-passes (stabilise analysis) first; they write only work files.
         for p in &pre {
             let options = RunOptions {
-                timeout: self.policy.run_timeout,
+                timeout: self.policy().run_timeout,
             };
             if let Err(e) = p.run_with(options, |_| {}).await {
                 remove_files(&cleanup);
@@ -471,7 +479,7 @@ impl FfdslServer {
         let mut job = JobInfo::new("ffmpeg_thumbnail", &req, req.job.as_ref(), replay_of);
         let pipeline = async {
             Self::check_meta(req.job.as_ref())?;
-            let (main, out) = validate_recipe(&self.policy, &req.input, &req.output).map_err(tool_error)?;
+            let (main, out) = validate_recipe(&self.policy(), &req.input, &req.output).map_err(tool_error)?;
             job.inputs.push(input_entry("main", &main));
             let duration = self.probe(source_path(&main)).await?.duration_secs;
             tools::thumbnail(&req, &main, &out, duration).map_err(tool_error)
@@ -491,7 +499,7 @@ impl FfdslServer {
         let mut total = None;
         let pipeline = async {
             Self::check_meta(req.job.as_ref())?;
-            let (main, out) = validate_recipe(&self.policy, &req.input, &req.output).map_err(tool_error)?;
+            let (main, out) = validate_recipe(&self.policy(), &req.input, &req.output).map_err(tool_error)?;
             job.inputs.push(input_entry("main", &main));
             let duration = self.probe(source_path(&main)).await?.duration_secs;
             total = duration;
@@ -510,7 +518,7 @@ impl FfdslServer {
     ) -> CallToolResult {
         let mut job = JobInfo::new("ffmpeg_gif", &req, req.job.as_ref(), replay_of);
         let pipeline = Self::check_meta(req.job.as_ref()).and_then(|()| {
-            validate_recipe(&self.policy, &req.input, &req.output)
+            validate_recipe(&self.policy(), &req.input, &req.output)
                 .and_then(|(main, out)| {
                     job.inputs.push(input_entry("main", &main));
                     tools::gif(&req, &main, &out)
@@ -532,7 +540,7 @@ impl FfdslServer {
         let mut total = None;
         let pipeline = async {
             Self::check_meta(req.job.as_ref())?;
-            let (main, out) = validate_recipe(&self.policy, &req.input, &req.output).map_err(tool_error)?;
+            let (main, out) = validate_recipe(&self.policy(), &req.input, &req.output).map_err(tool_error)?;
             job.inputs.push(input_entry("main", &main));
             let info = self.probe(source_path(&main)).await?;
             if !info.stream_info().has_audio {
@@ -563,15 +571,16 @@ impl FfdslServer {
             if !avail.has(Component::Whisper) {
                 return Err(component_error(&rows, Component::Whisper));
             }
-            let main = self.policy.check_input(&req.input).map_err(tool_error)?;
+            let main = self.policy().check_input(&req.input).map_err(tool_error)?;
             let out = self
-                .policy
+                .policy()
                 .check_output_ext(&req.output, Some(TRANSCRIPT_EXTENSIONS))
                 .map_err(tool_error)?;
             if let InputSource::Local(p) = &main {
                 check_distinct(p, &out).map_err(tool_error)?;
             }
-            let settings = &self.policy.components;
+            let policy = self.policy();
+            let settings = &policy.components;
             let name = req.model.clone().unwrap_or_else(|| settings.whisper_model.clone());
             let model = components::whisper_model(&name).ok_or_else(|| {
                 tool_error(format!(
@@ -618,8 +627,8 @@ impl FfdslServer {
             return component_error(&rows, Component::Vmaf);
         }
         let prepared = async {
-            let reference = self.policy.check_input(&req.reference).map_err(tool_error)?;
-            let distorted = self.policy.check_input(&req.distorted).map_err(tool_error)?;
+            let reference = self.policy().check_input(&req.reference).map_err(tool_error)?;
+            let distorted = self.policy().check_input(&req.distorted).map_err(tool_error)?;
             let ri = self.probe(source_path(&reference)).await?.stream_info();
             let di = self.probe(source_path(&distorted)).await?.stream_info();
             if !ri.has_video || !di.has_video {
@@ -630,7 +639,7 @@ impl FfdslServer {
                 .zip(ri.height)
                 .ok_or_else(|| tool_error("the reference's resolution couldn't be determined"))?;
             let log = self
-                .policy
+                .policy()
                 .components
                 .tmp_dir()
                 .join(format!("vmaf-{}.json", uuid::Uuid::now_v7().simple()));
@@ -644,7 +653,7 @@ impl FfdslServer {
         };
         let command = pipeline.to_command_string();
         let options = RunOptions {
-            timeout: self.policy.run_timeout,
+            timeout: self.policy().run_timeout,
         };
         let run = pipeline.run_with(options, |_| {}).await;
         let text = std::fs::read_to_string(&log);
@@ -682,7 +691,7 @@ impl FfdslServer {
     pub fn new(policy: Policy, journal: Journal) -> Self {
         Self {
             tool_router: Self::tool_router(),
-            policy: Arc::new(policy),
+            policy: Arc::new(LivePolicy::new(policy)),
             journal: Arc::new(journal),
         }
     }
@@ -692,7 +701,7 @@ impl FfdslServer {
         annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
     )]
     async fn ffmpeg_probe(&self, Parameters(req): Parameters<ProbeRequest>) -> Result<CallToolResult, McpError> {
-        let target = match self.policy.check_input(&req.path) {
+        let target = match self.policy().check_input(&req.path) {
             Ok(src) => source_path(&src),
             Err(message) => return Ok(tool_error(message)),
         };
@@ -734,7 +743,7 @@ impl FfdslServer {
         &self,
         Parameters(req): Parameters<ListFiltersRequest>,
     ) -> Result<CallToolResult, McpError> {
-        let setting = self.policy.hw.clone();
+        let setting = self.policy().hw.clone();
         let output = tokio::task::spawn_blocking(move || {
             let text = filters::ffmpeg_filters_output()?;
             // GPU types are tested once per process (a few seconds the first time).
@@ -751,7 +760,7 @@ impl FfdslServer {
             Ok((text, view)) => json_result(&filters::select(
                 filters::parse_filters(&text, &view),
                 &req,
-                self.policy.allow_filter_complex,
+                self.policy().allow_filter_complex,
                 &view,
             )),
             Err(message) => tool_error(message),
@@ -816,11 +825,11 @@ impl FfdslServer {
     )]
     async fn ffmpeg_components(&self, Parameters(_req): Parameters<ComponentsRequest>) -> Result<CallToolResult, McpError> {
         let (rows, _) = self.components_status().await;
-        let dir = self.policy.components.dir.as_ref().map(|d| d.display().to_string());
+        let dir = self.policy().components.dir.as_ref().map(|d| d.display().to_string());
         Ok(json_result(&serde_json::json!({
             "components_dir": dir,
             "components": rows,
-            "how_to_enable": "Install with the `install` command in a terminal (ffdsl-mcp install <name>), set the `setting` to 1 in the ffdsl plugin's .mcp.json, then restart Claude Desktop.",
+            "how_to_enable": "Install with `ffdsl-mcp install <name>` in a terminal, then turn it on: the user with `ffdsl-mcp config set <name> on`, or you with ffmpeg_settings_change (the user confirms). No restart needed.",
         })))
     }
 
@@ -849,6 +858,44 @@ impl FfdslServer {
     }
 
     #[tool(
+        description = "Show ffdsl's settings: every setting with its value, where it comes from (the app's environment, the settings file, or the default), whether it is harmless, protected or terminal-only, and whether an authenticator app is set up. Use it before ffmpeg_settings_change, or when the user asks what is switched on.",
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn ffmpeg_settings(&self, Parameters(_req): Parameters<SettingsRequest>) -> Result<CallToolResult, McpError> {
+        let path = crate::settings::settings_path();
+        let file = path
+            .as_deref()
+            .map(crate::settings::SettingsFile::load)
+            .transpose()
+            .unwrap_or_default()
+            .unwrap_or_default();
+        Ok(json_result(&serde_json::json!({
+            "settings_file": path.map(|p| p.display().to_string()),
+            "settings": crate::settings::effective(&file),
+            "authenticator_enrolled": crate::totp::enrolled(),
+            "how_to_change": "Ask with ffmpeg_settings_change; the user approves in a window on their desktop. Harmless settings need a Yes; protected ones that widen access (URL inputs, raw filter_complex, scripts, more folders) need a code from the user's authenticator app. Settings from the app's environment and terminal-only settings can't be changed here.",
+        })))
+    }
+
+    #[tool(
+        description = "Ask to change ffdsl's settings, e.g. turn on an optional component: {\"changes\": {\"whisper\": \"on\"}, \"reason\": \"to make subtitles you asked for\"}. The user is asked to approve in a window on their desktop that shows the server's own description of the change: harmless changes need a Yes; changes that widen what you can do (URL inputs, raw filter_complex, AviSynth/VapourSynth scripts, more folders) need a code from the user's authenticator app and expire after 60 minutes unless `permanent`. Only ask for changes the user wants. Wait for the result; the window waits up to 55 s. Applies at once, no restart.",
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn ffmpeg_settings_change(
+        &self,
+        Parameters(req): Parameters<SettingsChangeRequest>,
+    ) -> Result<CallToolResult, McpError> {
+        let result = tokio::task::spawn_blocking(move || crate::settings::ai_change(&req))
+            .await
+            .map_err(|e| format!("settings task failed: {e}"))
+            .and_then(|r| r);
+        Ok(match result {
+            Ok(v) => json_result(&v),
+            Err(e) => tool_error(e),
+        })
+    }
+
+    #[tool(
         description = "List recorded jobs, newest first: id, tool, status, time, label, group, input and output files. Every executed ffmpeg_run / recipe is recorded, successful or not. Filter with `query` (id, tool, label, group or path text), `group` or `status`. Use ffmpeg_get_job for the full account of one job.",
         annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
     )]
@@ -870,7 +917,7 @@ impl FfdslServer {
     )]
     async fn ffmpeg_get_job(&self, Parameters(req): Parameters<GetJobRequest>) -> Result<CallToolResult, McpError> {
         let journal = self.journal.clone();
-        let policy = self.policy.clone();
+        let policy = self.policy().clone();
         let result = tokio::task::spawn_blocking(move || -> Result<CallToolResult, String> {
             let record = match (&req.id, &req.output_path) {
                 (Some(id), None) => journal.load(id)?,
@@ -998,6 +1045,9 @@ impl FfdslServer {
 impl ServerHandler for FfdslServer {
     fn get_info(&self) -> ServerConfig {
         let mut config = ServerConfig::new(ServerCapabilities::builder().enable_tools().build());
+        // Identify as ffdsl-mcp (the SDK's default is its own name).
+        config.server_info.name = "ffdsl-mcp".into();
+        config.server_info.version = env!("CARGO_PKG_VERSION").into();
         config.instructions = Some(format!(
             "Builds and runs ffmpeg pipelines on this computer. Workflow: ffmpeg_probe the input, \
              ffmpeg_build_command to preview (nothing runs), show the command to the user, then \
@@ -1008,12 +1058,13 @@ impl ServerHandler for FfdslServer {
              and which filter_complex may use. ffmpeg_components lists optional extras (stabilise, lens correction, \
              HDR to SDR, pitch shift, frei0r/LADSPA plugins, whisper transcription via ffmpeg_transcribe, quality \
              scores via ffmpeg_compare_quality, AviSynth/VapourSynth script inputs) and whether each is usable; \
-             filter_complex may also use GPU filters for the GPU types that work here \
+             ffmpeg_settings shows what is switched on; ffmpeg_settings_change asks the user (in a window on \
+             their desktop) to switch something on or off. filter_complex may also use GPU filters for the GPU types that work here \
              (wrap them in hwupload ... hwdownload; the server sets up the device). Every executed job is recorded with its exact request, \
              argv, versions and file hashes: pass `job: {{label, group}}` to name steps of one piece of \
              work; ffmpeg_list_jobs / ffmpeg_get_job (lineage, markdown) report what was done; \
              ffmpeg_replay_job repeats a job, optionally changed. Use absolute paths. Server policy: {}; {}.",
-            self.policy.describe(),
+            self.policy().describe(),
             self.journal.settings.describe()
         ));
         config

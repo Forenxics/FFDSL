@@ -238,7 +238,7 @@ impl ComponentSettings {
     ///
     /// A message naming the invalid variable.
     pub fn from_env() -> Result<Self, String> {
-        Self::from_lookup(|k| std::env::var_os(k))
+        Self::from_lookup(crate::settings::lookup())
     }
 
     /// Read from `get` (testable form of [`ComponentSettings::from_env`]).
@@ -933,7 +933,10 @@ fn install(settings: &ComponentSettings, c: Component, arg: Option<&str>) -> Res
             install_with_winget("VapourSynth.VapourSynth", "VapourSynth", "https://www.vapoursynth.com")?;
         }
     }
-    println!("Turn it on with {}=1 in the ffdsl plugin's settings (.mcp.json), then restart Claude Desktop.", c.env_var());
+    println!(
+        "Turn it on with: ffdsl-mcp config set {} on   (running servers pick it up without a restart)",
+        c.name()
+    );
     Ok(())
 }
 
@@ -959,6 +962,7 @@ Usage:
   ffdsl-mcp components              show the optional components and their state
   ffdsl-mcp install <component>     install a component's files (see below)
   ffdsl-mcp install whisper <model> install a whisper model (default: base)
+  ffdsl-mcp config                  show the settings; `config help` for set/unset/2fa
   ffdsl-mcp help                    this text
 
 Components: stabilise, rubberband, libplacebo, vmaf (built into ffmpeg),
@@ -966,9 +970,10 @@ lensfun, whisper, frei0r, ladspa, avisynth, vapoursynth.
 Whisper models: tiny, tiny.en, base, base.en, small, small.en, medium-q5_0,
 medium.en-q5_0, large-v3-turbo-q5_0, large-v3-turbo.
 
-Each component is turned on with FFDSL_ENABLE_<NAME>=1 in the server's
-environment (the plugin's .mcp.json). Files go to FFDSL_COMPONENTS_DIR
-(default %LOCALAPPDATA%\\ffdsl\\components).";
+Turn a component on with `ffdsl-mcp config set <name> on` (saved in
+%LOCALAPPDATA%\\ffdsl\\settings.env, shared by every app that runs ffdsl;
+environment variables set by the app override it). Files go to
+FFDSL_COMPONENTS_DIR (default %LOCALAPPDATA%\\ffdsl\\components).";
 
 /// Run a command-line subcommand. `None` means "no subcommand: serve".
 pub fn cli(args: &[String]) -> Option<i32> {
@@ -985,6 +990,7 @@ pub fn cli(args: &[String]) -> Option<i32> {
             println!("{HELP}");
             0
         }
+        "config" | "settings" => crate::settings::cli(&args[1..]),
         "components" | "status" => {
             print_status(&settings);
             0
