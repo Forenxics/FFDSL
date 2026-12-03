@@ -1,6 +1,6 @@
 # ffdsl / ffdsl-mcp — Project Status
 
-Last updated: 2026-12-03 (session 5: settings file, AI-requested changes with confirmation/2FA; published to GitHub)
+Last updated: 2026-12-03 (session 5: settings file, AI-requested changes with confirmation/2FA; published to GitHub; public-repo docs)
 
 ## Summary
 
@@ -83,6 +83,11 @@ Stages: waiting → started → in progress → testing → completed
 | 38 | Migrate `.mcp.json` env into `settings.env`; plugin 0.7.0 with command only | completed |
 | 39 | User: enrol authenticator (`ffdsl-mcp config 2fa enroll`), try an AI-requested change | in progress: enrolled 2026-12-03; AI-requested change not yet tried |
 | 40 | Publish to GitHub: `origin` = https://github.com/Forenxics/FFDSL (public), `main` + all `<crate>-vX.Y.Z` tags pushed | completed 2026-12-03 |
+| 41 | Docs for the public repo: `docs/GETTING_STARTED.md`, `docs/HOWTO.md` (recipes checked with `ffmpeg_build_command`), root README rewritten, `SECURITY.md`, `CONTRIBUTING.md`, `LICENSE-MIT`/`LICENSE-APACHE`; Cargo `repository` fixed, author email ps@forenxics.com | completed 2026-12-03 |
+| 42 | Bug found while checking docs: `fit` `mode: blur` (and possibly `crop`) is silently replaced by bars when `append` is used; should apply or warn | waiting |
+| 43 | Code isn't rustfmt-clean; one-off `cargo fmt` commit, then add fmt to the checks | waiting: user decision |
+| 44 | Rewrite history so old commits/tags use ps@forenxics.com (git filter-repo + force push) | waiting: user runs it (blocked for the assistant) |
+| 45 | Turn on GitHub private vulnerability reporting (referenced in SECURITY.md) | waiting: user |
 
 ## Notes / known risks
 

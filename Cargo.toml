@@ -7,8 +7,8 @@ edition = "2021"
 # `std::iter::repeat_n` (quote.rs) needs 1.82.
 rust-version = "1.82"
 license = "MIT OR Apache-2.0"
-authors = ["Patrick Scanlan (Astricus) <patrick.scanlan@gmail.com>"]
-repository = "https://github.com/astricus/ffdsl"
+authors = ["Patrick Scanlan (Astricus) <ps@forenxics.com>"]
+repository = "https://github.com/Forenxics/FFDSL"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

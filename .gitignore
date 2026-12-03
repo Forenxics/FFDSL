@@ -6,3 +6,7 @@
 *.mov
 *.wav
 claude-logs/
+
+# Packaged Claude Desktop plugin (built from cowork-plugin/, see docs/GETTING_STARTED.md)
+ffdsl.plugin
+ffdsl.zip
