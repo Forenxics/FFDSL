@@ -123,8 +123,8 @@ Fades apply to both picture and sound.
 ```
 
 Clips can differ in size and frame rate: each is fitted to the same frame,
-with bars where the shape differs (`blur` mode is not applied to joined
-clips yet). Up to 20 clips; a clip without sound gets silence.
+using the `fit` mode you choose (`blur` here would fill the edges of every
+clip). Up to 20 clips; a clip without sound gets silence.
 
 ## Add a logo and background music
 

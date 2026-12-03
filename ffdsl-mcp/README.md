@@ -103,7 +103,7 @@ notes), so treat the journal folder as private.
 | `input` | string | **Absolute** path with a media extension (or a URL, if enabled) |
 | `output` | string | **Absolute** path with a media extension; its folder must exist |
 | `effects` | object? | Named effect presets, see below |
-| `append` | string[] | Clips (absolute paths) played after the input, max 20. Each is scaled to the same frame; missing audio becomes silence |
+| `append` | string[] | Clips (absolute paths) played after the input, max 20. Each is fitted to the same frame (`effects.fit` with its mode, else the input's size with bars); missing audio becomes silence |
 | `overlay` | object? | `{ path, position?, width_fraction?, opacity?, margin? }`: an image (logo) over the video. Default bottom-right, 15% wide, 24 px margin |
 | `audio_track` | object? | `{ path, mode?: "mix" \| "replace", volume_db? }`: music under or instead of the original audio, trimmed to the video |
 | `video_codec` | string? | e.g. `"libx264"`, `"copy"` (not with video effects) |

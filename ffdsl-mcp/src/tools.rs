@@ -45,8 +45,8 @@ pub struct PipelineRequest {
     #[serde(default)]
     pub effects: Option<Effects>,
     /// Absolute paths of clips to play after the main input, in order.
-    /// Every clip is scaled to the same frame (the `effects.fit` size or the
-    /// main input's size).
+    /// Every clip is fitted to the same frame: `effects.fit` (with its mode,
+    /// e.g. blur) or, without it, the main input's size with black bars.
     #[serde(default)]
     pub append: Vec<String>,
     /// An image (logo, watermark) placed over the video.

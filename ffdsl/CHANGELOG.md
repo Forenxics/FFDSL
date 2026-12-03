@@ -4,6 +4,16 @@ All notable changes to `ffdsl` are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versioning follows
 [SemVer](https://semver.org/), independent of `ffdsl-mcp`'s version.
 
+## [0.4.1] - 2026-12-03
+
+### Fixed
+- `append` ignored `fit.mode` and `fit.bar_color`: every joined clip was
+  scaled with plain black bars, so `blur`, `crop` and `stretch` (and a bar
+  colour) silently had no effect on joined videos. Each clip is now fitted
+  with the requested mode before the join; without a `fit`, clips still get
+  black bars at the main input's size. The fit code is shared
+  (`fit_into`) by single inputs and joined clips.
+
 ## [0.4.0] - 2026-12-01
 
 ### Added

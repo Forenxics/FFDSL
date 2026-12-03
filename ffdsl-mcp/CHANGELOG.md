@@ -4,6 +4,13 @@ All notable changes to `ffdsl-mcp` are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/); versioning follows
 [SemVer](https://semver.org/), independent of `ffdsl`'s version.
 
+## [0.7.1] - 2026-12-03
+
+### Fixed
+- Joining clips (`append`) with `effects.fit` now uses the requested mode
+  (`blur`, `crop`, `stretch`) and `bar_color` for every clip, instead of
+  plain black bars (ffdsl 0.4.1).
+
 ## [0.7.0] - 2026-12-03
 
 ### Added

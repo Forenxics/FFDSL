@@ -1,6 +1,6 @@
 [package]
 name = "ffdsl"
-version = "0.4.0"
+version = "0.4.1"
 description = "A typed Rust DSL for building and running ffmpeg command pipelines"
 edition.workspace = true
 rust-version.workspace = true

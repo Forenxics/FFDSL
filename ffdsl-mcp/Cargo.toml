@@ -1,6 +1,6 @@
 [package]
 name = "ffdsl-mcp"
-version = "0.7.0"
+version = "0.7.1"
 description = "MCP server exposing ffdsl's ffmpeg pipeline builder and runner as tools"
 edition.workspace = true
 rust-version.workspace = true

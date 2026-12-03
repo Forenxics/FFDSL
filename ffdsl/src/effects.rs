@@ -750,6 +750,81 @@ impl Builder {
     }
 }
 
+/// Scale the video at `cur` into the `fit` frame using its mode (bars with
+/// `bar_color`, crop, stretch or blurred fill), ending with square pixels.
+/// Used for the main input and for every appended clip.
+fn fit_into(b: &mut Builder, cur: &mut String, fit: &Fit) -> Result<(), EffectsError> {
+    let (w, h) = (fit.width.to_string(), fit.height.to_string());
+    match fit.mode {
+        FitMode::Bars => {
+            let color = fit
+                .bar_color
+                .as_deref()
+                .map(|c| parse_color("fit.bar_color", c))
+                .transpose()?
+                .unwrap_or_else(|| "black".into());
+            b.chain(
+                cur,
+                node("scale")
+                    .arg("w", &w)
+                    .arg("h", &h)
+                    .arg("force_original_aspect_ratio", "decrease")
+                    .arg("force_divisible_by", "2"),
+                "v",
+            );
+            b.chain(
+                cur,
+                node("pad")
+                    .arg("w", &w)
+                    .arg("h", &h)
+                    .arg("x", "(ow-iw)/2")
+                    .arg("y", "(oh-ih)/2")
+                    .arg("color", color),
+                "v",
+            );
+        }
+        FitMode::Crop => {
+            b.chain(
+                cur,
+                node("scale").arg("w", &w).arg("h", &h).arg("force_original_aspect_ratio", "increase"),
+                "v",
+            );
+            b.chain(cur, node("crop").arg("w", &w).arg("h", &h), "v");
+        }
+        FitMode::Stretch => {
+            b.chain(cur, node("scale").arg("w", &w).arg("h", &h), "v");
+        }
+        FitMode::Blur => {
+            let parts = b.add_multi(node("split").arg("outputs", "2"), cur, 2, "v");
+            let mut bg = parts[0].clone();
+            let mut fg = parts[1].clone();
+            b.chain(
+                &mut bg,
+                node("scale").arg("w", &w).arg("h", &h).arg("force_original_aspect_ratio", "increase"),
+                "v",
+            );
+            b.chain(&mut bg, node("crop").arg("w", &w).arg("h", &h), "v");
+            b.chain(&mut bg, node("gblur").arg("sigma", "30"), "v");
+            b.chain(
+                &mut fg,
+                node("scale")
+                    .arg("w", &w)
+                    .arg("h", &h)
+                    .arg("force_original_aspect_ratio", "decrease")
+                    .arg("force_divisible_by", "2"),
+                "v",
+            );
+            *cur = b.add(
+                node("overlay").arg("x", "(main_w-overlay_w)/2").arg("y", "(main_h-overlay_h)/2"),
+                &[bg.as_str(), fg.as_str()],
+                "v",
+            );
+        }
+    }
+    b.chain(cur, node("setsar").arg("sar", "1"), "v");
+    Ok(())
+}
+
 fn node(name: &str) -> FilterNode {
     FilterNode::new(name)
 }
@@ -1004,27 +1079,17 @@ pub fn plan_with(effects: &Effects, comp: &Composition, res: &Resources) -> Resu
         frame = Some((w, h));
         let fps = comp.main.fps.filter(|f| f.is_finite() && *f > 0.0).unwrap_or(30.0);
         let mut concat_inputs = Vec::new();
+        // Every clip gets the requested fit (mode and bar colour included),
+        // or bars at the main input's size when no fit was asked for.
+        let common = effects.fit.clone().unwrap_or(Fit {
+            width: w,
+            height: h,
+            mode: FitMode::Bars,
+            bar_color: None,
+        });
         for i in 0..=append_count {
-            let src = format!("{i}:v");
-            let mut cur = b.add(
-                node("scale")
-                    .arg("w", w.to_string())
-                    .arg("h", h.to_string())
-                    .arg("force_original_aspect_ratio", "decrease")
-                    .arg("force_divisible_by", "2"),
-                &[src.as_str()],
-                "v",
-            );
-            b.chain(
-                &mut cur,
-                node("pad")
-                    .arg("w", w.to_string())
-                    .arg("h", h.to_string())
-                    .arg("x", "(ow-iw)/2")
-                    .arg("y", "(oh-ih)/2"),
-                "v",
-            );
-            b.chain(&mut cur, node("setsar").arg("sar", "1"), "v");
+            let mut cur = format!("{i}:v");
+            fit_into(&mut b, &mut cur, &common)?;
             b.chain(&mut cur, node("fps").arg("fps", num(fps)), "v");
             concat_inputs.push(cur);
             if all_have_audio {
@@ -1164,74 +1229,7 @@ pub fn plan_with(effects: &Effects, comp: &Composition, res: &Resources) -> Resu
             }
         }
         if let (Some(fit), false) = (&effects.fit, fit_done) {
-            let (w, h) = (fit.width.to_string(), fit.height.to_string());
-            match fit.mode {
-                FitMode::Bars => {
-                    let color = fit
-                        .bar_color
-                        .as_deref()
-                        .map(|c| parse_color("fit.bar_color", c))
-                        .transpose()?
-                        .unwrap_or_else(|| "black".into());
-                    b.chain(
-                        &mut cur,
-                        node("scale")
-                            .arg("w", &w)
-                            .arg("h", &h)
-                            .arg("force_original_aspect_ratio", "decrease")
-                            .arg("force_divisible_by", "2"),
-                        "v",
-                    );
-                    b.chain(
-                        &mut cur,
-                        node("pad")
-                            .arg("w", &w)
-                            .arg("h", &h)
-                            .arg("x", "(ow-iw)/2")
-                            .arg("y", "(oh-ih)/2")
-                            .arg("color", color),
-                        "v",
-                    );
-                }
-                FitMode::Crop => {
-                    b.chain(
-                        &mut cur,
-                        node("scale").arg("w", &w).arg("h", &h).arg("force_original_aspect_ratio", "increase"),
-                        "v",
-                    );
-                    b.chain(&mut cur, node("crop").arg("w", &w).arg("h", &h), "v");
-                }
-                FitMode::Stretch => {
-                    b.chain(&mut cur, node("scale").arg("w", &w).arg("h", &h), "v");
-                }
-                FitMode::Blur => {
-                    let parts = b.add_multi(node("split").arg("outputs", "2"), &cur, 2, "v");
-                    let mut bg = parts[0].clone();
-                    let mut fg = parts[1].clone();
-                    b.chain(
-                        &mut bg,
-                        node("scale").arg("w", &w).arg("h", &h).arg("force_original_aspect_ratio", "increase"),
-                        "v",
-                    );
-                    b.chain(&mut bg, node("crop").arg("w", &w).arg("h", &h), "v");
-                    b.chain(&mut bg, node("gblur").arg("sigma", "30"), "v");
-                    b.chain(
-                        &mut fg,
-                        node("scale")
-                            .arg("w", &w)
-                            .arg("h", &h)
-                            .arg("force_original_aspect_ratio", "decrease")
-                            .arg("force_divisible_by", "2"),
-                        "v",
-                    );
-                    cur = b.add(
-                        node("overlay").arg("x", "(main_w-overlay_w)/2").arg("y", "(main_h-overlay_h)/2"),
-                        &[bg.as_str(), fg.as_str()],
-                        "v",
-                    );
-                }
-            }
-            b.chain(&mut cur, node("setsar").arg("sar", "1"), "v");
+            fit_into(&mut b, &mut cur, fit)?;
             frame = Some((fit.width, fit.height));
         }
         if let Some(c) = &effects.color {
@@ -1661,6 +1659,78 @@ mod tests {
         assert_eq!(p.output_duration, Some(10.0));
         assert_eq!(p.notes.len(), 1);
         assert!(p.filter_complex.unwrap().contains("concat=n=2:v=1:a=0"));
+    }
+
+    #[test]
+    fn append_applies_the_requested_fit_mode_to_every_clip() {
+        let mut c = Composition::single(video(1920, 1080, 5.0, true));
+        c.append = vec![video(1280, 720, 5.0, true), video(720, 1280, 5.0, true)];
+
+        // Blur: one blurred background per clip, not plain bars.
+        let e = Effects {
+            fit: fit(1080, 1920, FitMode::Blur),
+            ..Effects::default()
+        };
+        let fc = plan(&e, &c).unwrap().filter_complex.unwrap();
+        assert_eq!(fc.matches("gblur=sigma=30").count(), 3, "{fc}");
+        assert_eq!(fc.matches("split=outputs=2").count(), 3, "{fc}");
+        assert!(!fc.contains("pad="), "{fc}");
+        for i in 0..3 {
+            assert!(fc.contains(&format!("[{i}:v]split=outputs=2")), "{fc}");
+        }
+        // The fit is done before the join and not repeated after it.
+        let after_concat = &fc[fc.find("concat=").unwrap()..];
+        assert!(!after_concat.contains("gblur"), "{fc}");
+
+        // Crop and stretch: no bars either.
+        for (mode, marker) in [(FitMode::Crop, "crop=w=1080:h=1920"), (FitMode::Stretch, "scale=w=1080:h=1920[")] {
+            let e = Effects {
+                fit: fit(1080, 1920, mode),
+                ..Effects::default()
+            };
+            let fc = plan(&e, &c).unwrap().filter_complex.unwrap();
+            assert_eq!(fc.matches(marker).count(), 3, "{fc}");
+            assert!(!fc.contains("pad="), "{fc}");
+        }
+
+        // Bars keep the requested colour on every clip.
+        let e = Effects {
+            fit: Some(Fit {
+                width: 1920,
+                height: 1080,
+                mode: FitMode::Bars,
+                bar_color: Some("white".into()),
+            }),
+            ..Effects::default()
+        };
+        let fc = plan(&e, &c).unwrap().filter_complex.unwrap();
+        assert_eq!(fc.matches(":color=white").count(), 3, "{fc}");
+    }
+
+    #[test]
+    fn append_without_fit_uses_bars_at_the_main_size() {
+        let mut c = Composition::single(video(1280, 720, 5.0, true));
+        c.append = vec![video(640, 480, 5.0, true)];
+        let p = plan(&Effects::default(), &c).unwrap();
+        let fc = p.filter_complex.unwrap();
+        assert_eq!(fc.matches("pad=w=1280:h=720").count(), 2, "{fc}");
+        assert_eq!(p.output_duration, Some(10.0));
+    }
+
+    #[test]
+    fn bad_bar_color_on_append_is_refused() {
+        let mut c = Composition::single(video(1280, 720, 5.0, true));
+        c.append = vec![video(640, 480, 5.0, true)];
+        let e = Effects {
+            fit: Some(Fit {
+                width: 1280,
+                height: 720,
+                mode: FitMode::Bars,
+                bar_color: Some("red;movie".into()),
+            }),
+            ..Effects::default()
+        };
+        assert!(plan(&e, &c).is_err());
     }
 
     #[test]
