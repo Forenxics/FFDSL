@@ -7,7 +7,11 @@ Gives Claude ffmpeg tools on this computer: inspect media, preview the exact ffm
 - `ffmpeg` and `ffprobe` on PATH.
 - The server binary installed with `cargo install --path ffdsl-mcp` (from `source\ffdsl`), which puts it at `%USERPROFILE%\.cargo\bin\ffdsl-mcp.exe`. Re-run that command to update; no need to reinstall the plugin.
 
-## Settings (`.mcp.json`)
+## Settings
+
+Settings live in `%LOCALAPPDATA%\ffdsl\settings.env`, shared with every other app that runs ffdsl (e.g. Clobster). The plugin's `.mcp.json` only starts the server. Change settings in a terminal with `ffdsl-mcp config set <name> <value>` (`ffdsl-mcp config` lists them), or ask Claude: it uses `ffmpeg_settings_change` and **you approve in a window on your desktop** (harmless: Approve/Deny; anything that widens access: a code from your authenticator app, set up once with `ffdsl-mcp config 2fa enroll`). Changes apply without a restart.
+
+The values below were moved from the old `.mcp.json` into `settings.env`:
 
 | Variable | Set to | Meaning |
 |---|---|---|
@@ -20,7 +24,7 @@ Optional, off by default: `FFDSL_ALLOW_URLS=1`. GPU filters (`scale_vulkan`, `sc
 
 ## Optional components
 
-Off unless turned on here, and some need a one-time install from a terminal (`ffdsl-mcp install <name>`; `ffdsl-mcp components` shows what is ready). Downloads are checked against pinned SHA-256 hashes.
+Off unless turned on (`ffdsl-mcp config set <name> on`, or ask Claude), and some need a one-time install from a terminal (`ffdsl-mcp install <name>`; `ffdsl-mcp components` shows what is ready). Downloads are checked against pinned SHA-256 hashes.
 
 | Setting | Set to | Adds | Install |
 |---|---|---|---|

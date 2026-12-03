@@ -1,6 +1,6 @@
 {
   "name": "ffdsl",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Inspect, convert, trim, resize, add effects to, join and re-encode audio/video with ffmpeg, plus thumbnails, contact sheets, GIFs and audio extraction, through the local ffdsl-mcp server. Every job is recorded with a detailed, replayable account.",
   "author": {
     "name": "Patrick Scanlan (Astricus)"

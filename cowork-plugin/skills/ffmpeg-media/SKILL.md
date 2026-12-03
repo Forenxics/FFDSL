@@ -81,6 +81,14 @@ Some effects and tools need an optional component. Call `ffmpeg_components` firs
 
 The stabilise analysis runs as an extra pass first; previews list it under `pre_commands`.
 
+## Settings (turning things on and off)
+
+`ffmpeg_settings` shows what is switched on. When a request needs something that is off (a component, URL inputs, raw `filter_complex`, another folder), and the user wants it, call `ffmpeg_settings_change` with the change and a one-sentence `reason`. Tell the user a confirmation window will appear on their desktop, and wait for the result:
+- harmless changes (components, whisper model, GPU filters, timeouts, turning things off): they click Approve;
+- changes that widen access: they type the code from their authenticator app in that window. Never ask for the code in the chat unless the tool says no window could be shown.
+
+Only ask for changes the user wants; never to work around a refusal they didn't ask you to remove. If the tool says no authenticator is set up, tell the user they can make the change themselves with `ffdsl-mcp config set <name> <value>` in a terminal, or set up 2FA with `ffdsl-mcp config 2fa enroll`.
+
 ## Progress
 
 Long runs send progress notifications; the final result still has the exit code, elapsed time and output paths.
