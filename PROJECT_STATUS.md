@@ -1,6 +1,6 @@
 # ffdsl / ffdsl-mcp — Project Status
 
-Last updated: 2026-12-01 (session 4: ffmpeg 9.1, GPU filters, optional components)
+Last updated: 2026-12-03 (session 5: settings file, AI-requested changes with confirmation/2FA)
 
 ## Summary
 
@@ -9,7 +9,7 @@ server (`ffdsl-mcp`) that exposes it as tools over stdio for local,
 single-user use (e.g. from Claude Desktop). The project lives at
 `C:\Users\patri\source\ffdsl`.
 
-**Current version: ffdsl 0.4.0, ffdsl-mcp 0.6.0, plugin 0.6.0** (tags `ffdsl-v0.4.0`, `ffdsl-mcp-v0.6.0`).
+**Current version: ffdsl 0.4.0, ffdsl-mcp 0.7.0, plugin 0.7.0** (tags `ffdsl-v0.4.0`, `ffdsl-mcp-v0.7.0`). Settings now live in `%LOCALAPPDATA%\\ffdsl\\settings.env` (shared by Claude Desktop and Clobster).
 ffmpeg on the user's machine: **9.1 "Gauss"** (gyan.dev full build via
 winget `Gyan.FFmpeg`, upgraded 2026-12-01 from 8.1.1). All 103 tests and
 clippy are clean on Windows against 9.1. GPU filters are now allowed per
@@ -77,6 +77,11 @@ Stages: waiting → started → in progress → testing → completed
 | 32 | ffdsl 0.4.0: `plan_with` + `Resources`; stabilise (pre-pass), lens_correction, hdr_to_sdr, video_plugins, pitch_semitones, audio.plugins; `Pipeline::env` | completed: 69 unit + 3 real-ffmpeg tests pass |
 | 33 | ffdsl-mcp 0.6.0: `components.rs` (settings, status, `install`/`components` CLI), script inputs, `ffmpeg_components`/`ffmpeg_transcribe`/`ffmpeg_compare_quality` | testing: 130 tests + clippy clean; frei0r, lensfun DB, whisper base installed and verified; every installed component ran end to end; live check after Claude Desktop restart pending |
 | 34 | LADSPA plugins and AviSynth+/VapourSynth runtimes | waiting: not installed (user chose to install later); code paths tested for refusal only |
+| 35 | Settings design: settings file + `config` CLI; AI changes via `ffmpeg_settings_change` with desktop confirmation; harmless = Approve, widening = TOTP code; terminal-only tier | completed (user decisions 2026-12-03) |
+| 36 | ffdsl-mcp 0.7.0: `settings.rs` (file, tiers, live reload, audit), `totp.rs` (RFC 6238, enrol, replay/lockout), `dialog.rs` (WinForms/osascript/zenity), tools `ffmpeg_settings`/`ffmpeg_settings_change` | testing: 141 tests + clippy clean; MCP session test (16 tools, live reload, refusals) passes; dialog renders on Windows; approval by a real click and 2FA enrolment need the user |
+| 37 | Fix: missing allowed folder (unplugged D:) stopped the server (tools vanished) | completed: kept as restricting, works when present |
+| 38 | Migrate `.mcp.json` env into `settings.env`; plugin 0.7.0 with command only | in progress |
+| 39 | User: enrol authenticator (`ffdsl-mcp config 2fa enroll`), try an AI-requested change | waiting |
 
 ## Notes / known risks
 
