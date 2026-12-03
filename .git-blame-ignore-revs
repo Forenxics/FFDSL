@@ -1,0 +1,3 @@
+# Formatting-only commits, skipped by `git blame` (see CONTRIBUTING.md).
+# style: format the workspace with rustfmt (max_width 120)
+e87ca1f1ad0d8a50ddd894b0d4cb5f33b470d59f

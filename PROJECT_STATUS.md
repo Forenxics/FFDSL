@@ -1,6 +1,6 @@
 # ffdsl / ffdsl-mcp — Project Status
 
-Last updated: 2026-12-03 (session 5: settings file, AI-requested changes with confirmation/2FA; published to GitHub; public-repo docs)
+Last updated: 2026-12-03 (session 5: settings file, AI-requested changes with confirmation/2FA; published to GitHub; public-repo docs; append fit fix 0.4.1/0.7.1; rustfmt)
 
 ## Summary
 
@@ -84,10 +84,12 @@ Stages: waiting → started → in progress → testing → completed
 | 39 | User: enrol authenticator (`ffdsl-mcp config 2fa enroll`), try an AI-requested change | in progress: enrolled 2026-12-03; AI-requested change not yet tried |
 | 40 | Publish to GitHub: `origin` = https://github.com/Forenxics/FFDSL (public), `main` + all `<crate>-vX.Y.Z` tags pushed | completed 2026-12-03 |
 | 41 | Docs for the public repo: `docs/GETTING_STARTED.md`, `docs/HOWTO.md` (recipes checked with `ffmpeg_build_command`), root README rewritten, `SECURITY.md`, `CONTRIBUTING.md`, `LICENSE-MIT`/`LICENSE-APACHE`; Cargo `repository` fixed, author email ps@forenxics.com | completed 2026-12-03 |
-| 42 | Bug found while checking docs: `fit` `mode: blur` (and possibly `crop`) is silently replaced by bars when `append` is used; should apply or warn | waiting |
-| 43 | Code isn't rustfmt-clean; one-off `cargo fmt` commit, then add fmt to the checks | waiting: user decision |
+| 42 | Bug found while checking docs: `fit` `mode: blur` (and possibly `crop`) is silently replaced by bars when `append` is used; should apply or warn | completed 2026-12-03: shared ``fit_into`` per clip; 3 regression tests; end-to-end join to 540x960 with blurred fill verified; ffdsl 0.4.1 / ffdsl-mcp 0.7.1 |
+| 43 | Code isn't rustfmt-clean; one-off `cargo fmt` commit, then add fmt to the checks | completed 2026-12-03: ``rustfmt.toml`` max_width 120, commit e87ca1f in ``.git-blame-ignore-revs``, fmt check in CONTRIBUTING |
 | 44 | Rewrite history so old commits/tags use ps@forenxics.com (git filter-repo + force push) | waiting: user runs it (blocked for the assistant) |
 | 45 | Turn on GitHub private vulnerability reporting (referenced in SECURITY.md) | waiting: user |
+| 46 | With `append`, `rotate` is applied after the join (to the joined frame), although the docs say rotate comes before fit; decide: rotate every clip before fitting, or document it | waiting: user decision |
+| 47 | Install ffdsl-mcp 0.7.1 (`cargo install --path ffdsl-mcp` with Claude Desktop/Clobster quit) and repackage the plugin | waiting: user |
 
 ## Notes / known risks
 

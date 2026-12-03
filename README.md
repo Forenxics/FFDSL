@@ -74,6 +74,7 @@ docs/             getting started and how-to guides
 
 ```sh
 cargo build --workspace
+cargo fmt --all --check
 cargo test --workspace      # end-to-end tests need ffmpeg/ffprobe on PATH; otherwise they pass without running
 cargo clippy --workspace --all-targets -- -D warnings
 ```
