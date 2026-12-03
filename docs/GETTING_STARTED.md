@@ -258,4 +258,5 @@ server; logs go to stderr, which the app records in its MCP log.
 
 The `ffdsl` crate can be used without the server, to build and run ffmpeg
 pipelines from Rust with typed options, timeouts, cancellation and
-progress. See [ffdsl/README.md](../ffdsl/README.md).
+progress. See the [library guide](LIBRARY_GUIDE.md) and its runnable
+examples.

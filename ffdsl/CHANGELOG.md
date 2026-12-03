@@ -4,6 +4,18 @@ All notable changes to `ffdsl` are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versioning follows
 [SemVer](https://semver.org/), independent of `ffdsl-mcp`'s version.
 
+## [Unreleased]
+
+### Added
+- Eleven runnable examples in `examples/` (`cargo run -p ffdsl --example
+  <name>`): building and previewing commands, probing, transcoding with
+  progress and error handling, typed filter graphs, named effects,
+  compositions (join + logo + music), recipes, batch conversion of a folder,
+  async runs with cancellation, optional-component effects with pre-passes,
+  and generating test media. All were run against ffmpeg 9.1.
+- `docs/LIBRARY_GUIDE.md`: how to use the crate, including from programs
+  written by AI models.
+
 ## [0.4.1] - 2026-12-03
 
 ### Fixed

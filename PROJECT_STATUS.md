@@ -1,6 +1,6 @@
 # ffdsl / ffdsl-mcp — Project Status
 
-Last updated: 2026-12-03 (session 5: settings file, AI-requested changes with confirmation/2FA; published to GitHub; public-repo docs; append fit fix 0.4.1/0.7.1; rustfmt)
+Last updated: 2026-12-03 (session 5: settings file, AI-requested changes with confirmation/2FA; published to GitHub; public-repo docs; append fit fix 0.4.1/0.7.1; rustfmt; library examples + guide)
 
 ## Summary
 
@@ -88,6 +88,7 @@ Stages: waiting → started → in progress → testing → completed
 | 43 | Code isn't rustfmt-clean; one-off `cargo fmt` commit, then add fmt to the checks | completed 2026-12-03: ``rustfmt.toml`` max_width 120, commit e87ca1f in ``.git-blame-ignore-revs``, fmt check in CONTRIBUTING |
 | 44 | Rewrite history so old commits/tags use ps@forenxics.com (git filter-repo + force push) | waiting: user runs it (blocked for the assistant) |
 | 45 | Turn on GitHub private vulnerability reporting (referenced in SECURITY.md) | waiting: user |
+| 48 | ffdsl library: 11 runnable examples (`ffdsl/examples`), each run against ffmpeg 9.1 (outputs and frames checked); `docs/LIBRARY_GUIDE.md` (can a model use it, setup, API map, errors, rules, agent instructions, troubleshooting); git+tag dependency verified from a fresh project | completed 2026-12-03 |
 | 46 | With `append`, `rotate` is applied after the join (to the joined frame), although the docs say rotate comes before fit; decide: rotate every clip before fitting, or document it | waiting: user decision |
 | 47 | Install ffdsl-mcp 0.7.1 (`cargo install --path ffdsl-mcp` with Claude Desktop/Clobster quit) and repackage the plugin | waiting: user |
 

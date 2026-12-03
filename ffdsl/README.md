@@ -8,6 +8,11 @@ command-line grammar (inputs, outputs, filter graphs) that lowers to an exact
 argument vector. A runner then executes the real `ffmpeg`/`ffprobe` binaries.
 Nothing ever goes through a shell.
 
+**New here?** The [library guide](../docs/LIBRARY_GUIDE.md) explains how the
+parts fit, how an AI model can write programs with this crate, and the
+rules such programs should follow. The [examples](examples) are complete
+programs to start from (`cargo run -p ffdsl --example <name>`).
+
 ## Requirements
 
 - `ffmpeg` and `ffprobe` on `PATH` (not bundled). Tested with ffmpeg 6.1, 8.1.1 and 9.1.
@@ -228,6 +233,34 @@ For flags the builder doesn't model yet:
 - `Pipeline::global_arg(flag, value)` adds a flag before all inputs.
 
 `Input::protocol_whitelist("file")` restricts an input to local-file reads.
+
+## Examples
+
+Runnable programs in [`examples/`](examples), each printing its usage when
+run without arguments. `make_test_media` creates sample clips, music and a
+logo so the others can run without your own files:
+
+```sh
+cargo run -p ffdsl --example make_test_media -- samples
+cargo run -p ffdsl --example social_cut -- samples/clip_a.mp4 samples/social.mp4 "Hello"
+```
+
+| Example | Shows |
+|---|---|
+| `build_and_preview` | Building commands and printing exactly what would run (needs no ffmpeg) |
+| `probe_info` | Probing with a timeout; streams; `stream_info()` |
+| `transcode` | Blocking run with progress, timeout and error handling |
+| `filter_graph` | Typed filter graph (picture-in-picture + caption), escaping, validation |
+| `social_cut` | Named effects: vertical video with blurred fill, title, fades, loudness |
+| `join_logo_music` | Composition: joined clips, logo, music; input order |
+| `recipes` | Thumbnail, contact sheet, GIF, audio |
+| `batch_folder` | A whole folder: skip done, continue after errors, clean up |
+| `async_progress` | tokio, progress, cancellation by dropping the future |
+| `stabilise` | `plan_with` + `Resources`; running pre-passes |
+| `make_test_media` | `lavfi` test sources as inputs |
+
+The [library guide](../docs/LIBRARY_GUIDE.md#the-examples) describes each in
+more detail.
 
 ## Tests
 

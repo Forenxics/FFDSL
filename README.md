@@ -40,7 +40,8 @@ to steer it. FFDSL enforces its own rules, whatever the model says:
 | [Getting started](docs/GETTING_STARTED.md) | Install, connect an AI app, first job, authenticator, optional components, troubleshooting |
 | [How-to recipes](docs/HOWTO.md) | Common jobs: compress, trim, vertical video, titles, joining, logo and music, loudness, GIFs, stabilising, subtitles, settings |
 | [ffdsl-mcp reference](ffdsl-mcp/README.md) | Every tool and field, effects, job records, security model, GPU filters, components, settings |
-| [ffdsl library](ffdsl/README.md) | Using the Rust crate directly |
+| [Library guide](docs/LIBRARY_GUIDE.md) | Using the Rust library in your own programs, or having an AI model write them; 11 runnable [examples](ffdsl/examples) |
+| [ffdsl library reference](ffdsl/README.md) | The crate's API in detail |
 | [Claude Desktop plugin](cowork-plugin/README.md) | The plugin and its skill |
 | Changelogs: [ffdsl-mcp](ffdsl-mcp/CHANGELOG.md), [ffdsl](ffdsl/CHANGELOG.md) | What changed in each release |
 | [SECURITY.md](SECURITY.md) | Reporting a vulnerability |
